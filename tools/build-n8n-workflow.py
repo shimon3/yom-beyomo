@@ -44,10 +44,10 @@ node("Manual run — probe", "n8n-nodes-base.manualTrigger", 1, {}, [0, 600])
 code("Config", r"""// ✏️ The only node to edit after import (no secrets here: they are in the 3 credentials).
 return [{ json: {
   SITE: "https://yombeyomo.com",                 // Cloudflare Pages site (Worker API)
-  EVO_URL: "https://evolution.example.com",       // Evolution API base URL, no trailing slash
-  INSTANCE: "yombeyomo",                          // Evolution instance name
+  EVO_URL: "http://evolution:8080",              // Evolution API, internal Docker network (stack_default)
+  INSTANCE: "samuel",                             // Evolution instance name
   CHANNEL_JID: "",                                // e.g. 120363000000000000@newsletter (only used in auto channel mode)
-  ADMIN_NUMBER: "9725XXXXXXXX",                   // your own number: manual-assisted reminders + status test audience
+  ADMIN_NUMBER: "972587967455",                   // your own number: manual-assisted reminders + status test audience
   STATUS_TEST_ONLY: true,                         // true = status visible only to ADMIN_NUMBER. Set false after a successful test.
   NEWSLETTER_VERIFIED: false,                     // set true ONLY after a manual test post to the channel through Evolution succeeded
   N8N_URL: "http://localhost:5678",               // this n8n, for listing / deactivating old workflows
