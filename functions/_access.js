@@ -7,8 +7,16 @@ const decode = s => {
   return Uint8Array.from(b, c=>c.charCodeAt(0));
 };
 export async function requireStatsAccess(request, env) {
+  return verifyAccess(request, env, env.ACCESS_AUD);
+}
+// WhatsApp Manager: its own Access application (WA_ACCESS_AUD). Returns null when allowed.
+// On success, the verified email is written to request-scoped `out.email`.
+export async function requireWaAccess(request, env, out = {}) {
+  return verifyAccess(request, env, env.WA_ACCESS_AUD, out);
+}
+async function verifyAccess(request, env, audValue, out = {}) {
   const domain = String(env.ACCESS_TEAM_DOMAIN||"").trim().toLowerCase();
-  const aud = String(env.ACCESS_AUD||"").trim();
+  const aud = String(audValue||"").trim();
   if (!/^https:\/\/[a-z0-9.-]+\.cloudflareaccess\.com$/.test(domain) || !aud)
     return deny(503,"stats-access-not-configured");
   const jwt = request.headers.get("cf-access-jwt-assertion");
@@ -33,6 +41,7 @@ export async function requireStatsAccess(request, env) {
     const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
     const ok=await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,decode(parts[2]),new TextEncoder().encode(parts[0]+"."+parts[1]));
     if(!ok) return deny(403,"invalid-access-token");
+    out.email = typeof claims.email === "string" ? claims.email.slice(0,200) : "access";
     return null;
   } catch { return deny(403,"invalid-access-token"); }
 }

@@ -1,0 +1,1305 @@
+{
+  "name": "Yom Beyomo — WhatsApp Manager",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "a3551527-303c-5b23-bc22-90b5a67410c3",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 20 * * *"
+            }
+          ]
+        }
+      },
+      "id": "8fd6cb54-a96a-5cde-b15e-5525ee1c6494",
+      "name": "Daily 20:00 — prepare tomorrow",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "6fb1954c-5752-5d09-b844-8cbf062cb18d",
+      "name": "Daily 06:00 — probe Evolution + old triggers",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "7ae0c303-badc-5de8-87ee-d7645da56e38",
+      "name": "Manual run — probe",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ✏️ The only node to edit after import (no secrets here: they are in the 3 credentials).\nreturn [{ json: {\n  SITE: \"https://yombeyomo.com\",                 // Cloudflare Pages site (Worker API)\n  EVO_URL: \"https://evolution.example.com\",       // Evolution API base URL, no trailing slash\n  INSTANCE: \"yombeyomo\",                          // Evolution instance name\n  CHANNEL_JID: \"\",                                // e.g. 120363000000000000@newsletter (only used in auto channel mode)\n  ADMIN_NUMBER: \"9725XXXXXXXX\",                   // your own number: manual-assisted reminders + status test audience\n  STATUS_TEST_ONLY: true,                         // true = status visible only to ADMIN_NUMBER. Set false after a successful test.\n  NEWSLETTER_VERIFIED: false,                     // set true ONLY after a manual test post to the channel through Evolution succeeded\n  N8N_URL: \"http://localhost:5678\",               // this n8n, for listing / deactivating old workflows\n} }];"
+      },
+      "id": "07a3766e-0bc3-5f62-9d62-f3acd94a1a0f",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const route = $('Every 5 minutes').isExecuted ? 'send'\n  : $('Daily 20:00 — prepare tomorrow').isExecuted ? 'prepare' : 'probe';\nreturn [{ json: { route } }];"
+      },
+      "id": "7097e53d-3410-5e76-8ad6-b80d20eb6135",
+      "name": "Which trigger",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "send",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "send"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "prepare",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "prepare"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "probe",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "probe"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "83f7a4f7-390d-5fb5-9740-77c5956a46bb",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.SITE }}/api/wa/n8n/due",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "a17c60ba-fa88-5141-be1f-fd260b838a88",
+      "name": "Worker: due",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Yom Beyomo Worker"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $input.first().json;\nreturn (d.send || []).map(p => ({ json: p }));"
+      },
+      "id": "b45e9683-a18d-5ef5-a796-0652088f9b5e",
+      "name": "Split send",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $input.first().json;\nreturn (d.manual || []).map(p => ({ json: p }));"
+      },
+      "id": "17a2c85c-8856-50c9-93ab-e245bcfed811",
+      "name": "Split manual reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.SITE }}/api/wa/n8n/claim",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $json.id }) }}"
+      },
+      "id": "66bae91e-1b92-55f8-bdf8-96a547f38083",
+      "name": "Worker: claim",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        -100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Yom Beyomo Worker"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Pair each claim answer with its post (same order). Only a 200 + token may be sent.\nconst posts = $('Split send').all();\nreturn $input.all().map((it, i) => ({ json: { ...posts[i].json, claim: it.json.body || {}, claimStatus: it.json.statusCode } }))\n  .filter(x => x.json.claimStatus === 200 && x.json.claim.ok && x.json.claim.token);"
+      },
+      "id": "2226ead5-4b53-5232-a3ef-fcbcb8ebb560",
+      "name": "Keep claimed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.target }}",
+                    "rightValue": "status",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "status"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.target }}",
+                    "rightValue": "channel",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "channel"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c1b47a28-173a-52f3-a283-ce63e23558e9",
+      "name": "Status or channel",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1780,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.EVO_URL }}/message/sendStatus/{{ $('Config').first().json.INSTANCE }}",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ type: 'image', content: $json.media_url, caption: $json.text }, $('Config').first().json.STATUS_TEST_ONLY ? { allContacts: false, statusJidList: [$('Config').first().json.ADMIN_NUMBER + '@s.whatsapp.net'] } : { allContacts: true })) }}"
+      },
+      "id": "7f33dcb5-4262-578e-8518-792156163594",
+      "name": "Evolution: sendStatus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        -200
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Evolution API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.EVO_URL }}/message/sendMedia/{{ $('Config').first().json.INSTANCE }}",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $('Config').first().json.CHANNEL_JID, mediatype: 'image', mimetype: 'image/jpeg', caption: $json.text, media: $json.media_url, fileName: $json.fileName }) }}"
+      },
+      "id": "465e3177-eebb-5433-9c24-528151605922",
+      "name": "Evolution: sendMedia to channel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Evolution API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Map the Evolution answer to an outcome. Never retried automatically.\n//  2xx with a message key → sent · 4xx → not_sent (refused before sending) · anything else → unknown (check WhatsApp).\nconst posts = $('Keep claimed').all().filter(p => p.json.target === 'status');\nreturn $input.all().map((it, i) => {\n  const r = it.json, p = posts[i].json, s = r.statusCode;\n  const id = r.body && r.body.key && r.body.key.id;\n  let outcome = 'unknown', error = null;\n  if (s >= 200 && s < 300 && id) outcome = 'sent';\n  else if (s >= 400 && s < 500) { outcome = 'not_sent'; error = 'Evolution HTTP ' + s + ': ' + JSON.stringify(r.body).slice(0, 500); }\n  else error = r.error ? String(r.error.message || r.error).slice(0, 500) : 'Evolution HTTP ' + s + ' ' + JSON.stringify(r.body || '').slice(0, 300);\n  return { json: { id: p.id, token: p.claim.token, outcome, message_id: id || null, error } };\n});"
+      },
+      "id": "e6770f8d-f5ab-5a76-8432-e51b9e0b74f3",
+      "name": "Outcome (status)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Map the Evolution answer to an outcome. Never retried automatically.\n//  2xx with a message key → sent · 4xx → not_sent (refused before sending) · anything else → unknown (check WhatsApp).\nconst posts = $('Keep claimed').all().filter(p => p.json.target === 'channel');\nreturn $input.all().map((it, i) => {\n  const r = it.json, p = posts[i].json, s = r.statusCode;\n  const id = r.body && r.body.key && r.body.key.id;\n  let outcome = 'unknown', error = null;\n  if (s >= 200 && s < 300 && id) outcome = 'sent';\n  else if (s >= 400 && s < 500) { outcome = 'not_sent'; error = 'Evolution HTTP ' + s + ': ' + JSON.stringify(r.body).slice(0, 500); }\n  else error = r.error ? String(r.error.message || r.error).slice(0, 500) : 'Evolution HTTP ' + s + ' ' + JSON.stringify(r.body || '').slice(0, 300);\n  return { json: { id: p.id, token: p.claim.token, outcome, message_id: id || null, error } };\n});"
+      },
+      "id": "7f037a81-d37b-5b66-8362-57116eb4236d",
+      "name": "Outcome (channel)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.SITE }}/api/wa/n8n/result",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "ac0be722-e2aa-51e2-903c-1b8d19e7590b",
+      "name": "Worker: result (status)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2440,
+        -200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Yom Beyomo Worker"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.SITE }}/api/wa/n8n/result",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "b3a0598e-706e-5c27-9121-55d96c7cc7d4",
+      "name": "Worker: result (channel)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2440,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Yom Beyomo Worker"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.EVO_URL }}/message/sendMedia/{{ $('Config').first().json.INSTANCE }}",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $('Config').first().json.ADMIN_NUMBER, mediatype: 'image', mimetype: 'image/jpeg', media: $json.media_url, fileName: $json.fileName, caption: '📌 לפרסום ידני בערוץ' + ($json.channel_link ? ' (' + $json.channel_link + ')' : '') + ':\\n\\n' + $json.text }) }}"
+      },
+      "id": "d9fc8619-e606-5b15-824a-1617d39e5cc7",
+      "name": "Evolution: reminder to admin",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        160
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Evolution API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const posts = $('Split manual reminders').all();\nreturn $input.all().map((it, i) => ({ json: { id: posts[i].json.id, ok: it.json.statusCode >= 200 && it.json.statusCode < 300 } })).filter(x => x.json.ok);"
+      },
+      "id": "27fe1925-bfb7-51a4-a786-170501ceb8a3",
+      "name": "Reminder delivered?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.SITE }}/api/wa/n8n/reminded",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $json.id }) }}"
+      },
+      "id": "c96c4db0-7fbb-5947-b1ce-fe00f287847e",
+      "name": "Worker: reminded",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1780,
+        160
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Yom Beyomo Worker"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.SITE }}/api/wa/n8n/prepare",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}"
+      },
+      "id": "27e292ce-d0cb-5de3-b6b5-ab40513ff415",
+      "name": "Worker: prepare tomorrow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        340
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Yom Beyomo Worker"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.EVO_URL }}/",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "65c2cfda-8c17-5129-8a94-835a2d27688b",
+      "name": "Evolution: GET / (version)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        600
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.EVO_URL }}/instance/connectionState/{{ $('Config').first().json.INSTANCE }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "e5f08e3e-e2b0-5fa8-9fe8-e3779146878c",
+      "name": "Evolution: connectionState",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        600
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Evolution API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.EVO_URL }}/chat/findChannels/{{ $('Config').first().json.INSTANCE }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}"
+      },
+      "id": "8447d6b8-f270-564b-8b94-59d3ef364f95",
+      "name": "Evolution: probe findChannels",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        600
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Evolution API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Config').first().json;\nconst root = $('Evolution: GET / (version)').first().json, conn = $('Evolution: connectionState').first().json, ch = $input.first().json;\nconst fc = ch.statusCode >= 200 && ch.statusCode < 300 ? 'available' : ch.statusCode === 404 ? '404 — not in this version' : 'HTTP ' + (ch.statusCode || 'error');\nreturn [{ json: {\n  evolution_reachable: root.statusCode === 200,\n  evolution_version: (root.body && root.body.version) || 'unknown',\n  instance: cfg.INSTANCE,\n  connection_state: (conn.body && conn.body.instance && conn.body.instance.state) || ('HTTP ' + conn.statusCode),\n  send_text: 'documented: POST /message/sendText', send_media: 'documented: POST /message/sendMedia',\n  send_status: cfg.STATUS_TEST_ONLY ? 'documented: POST /message/sendStatus — test mode (admin only)' : 'documented: POST /message/sendStatus',\n  find_channels: fc,\n  // \"verified\" only when you confirmed a real test post to the channel. Never inferred automatically.\n  newsletter_send: cfg.NEWSLETTER_VERIFIED && fc === 'available' ? 'verified' : (fc === 'available' ? 'untested' : 'unsupported'),\n  notes: 'probe ' + new Date().toISOString(),\n} }];"
+      },
+      "id": "2beda1bf-0f76-56d3-979b-cf57e8ea9e35",
+      "name": "Build capabilities",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.SITE }}/api/wa/n8n/capabilities",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "ffb77142-1b6d-5dbc-bce2-c949e7c6046c",
+      "name": "Worker: capabilities",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1780,
+        600
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Yom Beyomo Worker"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.N8N_URL }}/api/v1/workflows?active=true&limit=250",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "f166ab08-f48f-5f30-b805-76b315c6ac17",
+      "name": "n8n: active workflows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        600
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "n8n API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const self = $workflow.id;\nconst list = ($input.first().json.data || []).filter(w => String(w.id) !== String(self));\nconst re = /whatsapp|evolution|sendText|sendMedia|sendStatus|wa\\.me|@newsletter|status@broadcast/i;\nconst workflows = list.filter(w => re.test(JSON.stringify(w.nodes || []))).map(w => {\n  const triggers = (w.nodes || []).filter(n => /trigger|cron|schedule|webhook/i.test(n.type)).map(n => n.type.replace('n8n-nodes-base.', ''));\n  return { id: String(w.id), name: w.name, active: !!w.active, detail: 'triggers: ' + (triggers.join(', ') || 'none') };\n});\nreturn [{ json: { workflows } }];"
+      },
+      "id": "4f5d0d7d-3307-51b8-a30c-779c8e726ffd",
+      "name": "Find WhatsApp-related",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.SITE }}/api/wa/n8n/legacy",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "b693ab39-9465-59a1-adac-67196beddf07",
+      "name": "Worker: report old triggers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2440,
+        600
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Yom Beyomo Worker"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.SITE }}/api/wa/n8n/legacy-actions",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "be03f94e-4cea-5812-a4b4-c3378eec5d9d",
+      "name": "Worker: requested deactivations",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2660,
+        600
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Yom Beyomo Worker"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return ($input.first().json.actions || []).map(a => ({ json: a }));"
+      },
+      "id": "8129ab9e-76a8-5909-b6a6-c5eead54ba1e",
+      "name": "Split deactivations",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.N8N_URL }}/api/v1/workflows/{{ $json.workflowId }}/deactivate",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "9fb4505c-fc89-5afb-a222-af2462ed96c7",
+      "name": "n8n: deactivate workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3100,
+        600
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "n8n API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const acts = $('Split deactivations').all();\nreturn $input.all().map((it, i) => ({ json: { id: acts[i].json.workflowId, ok: it.json.statusCode >= 200 && it.json.statusCode < 300, error: it.json.statusCode >= 300 ? 'HTTP ' + it.json.statusCode : null } }));"
+      },
+      "id": "c9509f91-6e3b-5ca5-b1a9-5556741b5e79",
+      "name": "Ack",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3320,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.SITE }}/api/wa/n8n/legacy-ack",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "5cdd7d87-7455-5dc7-8a4b-a45fcfaeea75",
+      "name": "Worker: ack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3540,
+        600
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Yom Beyomo Worker"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 20:00 — prepare tomorrow": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 06:00 — probe Evolution + old triggers": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual run — probe": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Which trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which trigger": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Worker: due",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Worker: prepare tomorrow",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Evolution: GET / (version)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Worker: due": {
+      "main": [
+        [
+          {
+            "node": "Split send",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split manual reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split send": {
+      "main": [
+        [
+          {
+            "node": "Worker: claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Worker: claim": {
+      "main": [
+        [
+          {
+            "node": "Keep claimed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep claimed": {
+      "main": [
+        [
+          {
+            "node": "Status or channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status or channel": {
+      "main": [
+        [
+          {
+            "node": "Evolution: sendStatus",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Evolution: sendMedia to channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evolution: sendStatus": {
+      "main": [
+        [
+          {
+            "node": "Outcome (status)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evolution: sendMedia to channel": {
+      "main": [
+        [
+          {
+            "node": "Outcome (channel)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome (status)": {
+      "main": [
+        [
+          {
+            "node": "Worker: result (status)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome (channel)": {
+      "main": [
+        [
+          {
+            "node": "Worker: result (channel)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split manual reminders": {
+      "main": [
+        [
+          {
+            "node": "Evolution: reminder to admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evolution: reminder to admin": {
+      "main": [
+        [
+          {
+            "node": "Reminder delivered?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminder delivered?": {
+      "main": [
+        [
+          {
+            "node": "Worker: reminded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evolution: GET / (version)": {
+      "main": [
+        [
+          {
+            "node": "Evolution: connectionState",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evolution: connectionState": {
+      "main": [
+        [
+          {
+            "node": "Evolution: probe findChannels",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evolution: probe findChannels": {
+      "main": [
+        [
+          {
+            "node": "Build capabilities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build capabilities": {
+      "main": [
+        [
+          {
+            "node": "Worker: capabilities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Worker: capabilities": {
+      "main": [
+        [
+          {
+            "node": "n8n: active workflows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "n8n: active workflows": {
+      "main": [
+        [
+          {
+            "node": "Find WhatsApp-related",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find WhatsApp-related": {
+      "main": [
+        [
+          {
+            "node": "Worker: report old triggers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Worker: report old triggers": {
+      "main": [
+        [
+          {
+            "node": "Worker: requested deactivations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Worker: requested deactivations": {
+      "main": [
+        [
+          {
+            "node": "Split deactivations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split deactivations": {
+      "main": [
+        [
+          {
+            "node": "n8n: deactivate workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "n8n: deactivate workflow": {
+      "main": [
+        [
+          {
+            "node": "Ack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ack": {
+      "main": [
+        [
+          {
+            "node": "Worker: ack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jerusalem",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

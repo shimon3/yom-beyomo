@@ -112,3 +112,77 @@ Le point d'entrée répond **503 par défaut**. Pour un test privé, installer p
 Le serveur valide la signature et l'audience JWT via `functions/_access.js`. Tant que l'application Access n'est pas en place et que l'URL de Preview n'est pas protégée par sa politique, **ne pas considérer Preview comme privé**. Une branche GitHub d'un dépôt public n'est pas un dépôt privé. Les aperçus Cloudflare Pages sont susceptibles d'avoir des URLs publiques : il faut restreindre les aperçus dans Cloudflare Access / Pages et tester une session non autorisée. Aucun réglage Cloudflare n'a été effectué automatiquement.
 
 **À développer après permission écrite :** connecteur de découverte de métadonnées de la nouvelle brochure sur la source officielle ; URL PDF canonique, comparaison de paracha/semaine, Israël/diaspora, journalisation, contrôles anti-SSRF et erreurs ; affichage intégré uniquement si le droit de diffusion et les en-têtes de framing le permettent. Aucun traitement automatique de brochures sous droits n'est activé.
+
+## WhatsApp Manager (`/admin/whatsapp`)
+
+Module d'administration pour préparer, valider et suivre les publications WhatsApp quotidiennes
+(chaîne + statut), sans rien changer au site public. **Rien n'est publié sans validation manuelle.**
+
+### Ce qui est publié
+
+| Créneau (Asia/Jerusalem) | Cible | Contenu | Visuel |
+|---|---|---|---|
+| 07:30 | Chaîne | Programme du jour (Houmach, Tehilim, Tanya, Rambam, Hayom Yom) + lien `?d=` | carré 1080×1080 |
+| 07:30 | Statut | Même programme, légende courte + lien | vertical 1080×1920 |
+| 18:00 | Chaîne | Pensée hassidique : extrait **verbatim** du Hayom Yom du jour (source `/api/hayomyom`, droits « credit » de la Bibliothèque de Loubavitch), avec sa référence | carré 1080×1080 |
+
+Les textes viennent uniquement des sources déjà utilisées par le site (Sefaria, Hebcal, ChassidusHub/Chabad Library).
+Si une source manque, la ligne est omise ; si le Hayom Yom n'est pas disponible, la pensée du soir reste vide et
+ne peut pas être validée sans texte **et** source saisis à la main. Aucune citation n'est générée.
+
+### Garde-fous (côté serveur, testés)
+
+- **Validation obligatoire**, liée à une version : toute modification annule la validation et l'image.
+- **Anti-doublon persistant dans D1** : `UNIQUE(day, slot)` + `CHECK` sur les 3 créneaux (donc 2 publications chaîne
+  et 1 statut maximum par jour) + table `wa_send_ledger` indépendante, verrou atomique (`batch`) avant chaque envoi.
+- **Jamais de renvoi automatique** : sans réponse de n8n après 15 min → statut « incertain » à vérifier à la main.
+- **Jamais en retard** : un envoi non parti 60 min après l'heure prévue expire.
+- **Chabbat / Yom Tov** (Hebcal, Jérusalem, calendrier Israël) : bloqué le samedi, les jours de Yom Tov et à partir de
+  30 min avant l'allumage des bougies. Si Hebcal ne répond pas → **pas de publication** (fail-closed).
+- **Aucune clé Evolution dans Cloudflare ni dans le navigateur** : seul n8n (sur le VPS) détient la clé.
+  Le Worker fournit les images via des URLs signées HMAC valables 3 h.
+- Interface et API admin protégées par **Cloudflare Access** (fail-closed), CSP stricte avec nonce, contrôle d'origine sur les POST.
+
+### Capacités réelles d'Evolution API (vérifiées, pas supposées)
+
+- `POST /message/sendStatus/{instance}` et `POST /message/sendMedia/{instance}` sont documentés en v2.
+  La doc indique que `sendStatus` est « en cours de révision » : le workflow démarre donc en **mode test**
+  (`STATUS_TEST_ONLY: true`, statut visible uniquement par votre numéro).
+- **Publication sur une chaîne (`@newsletter`)** : le support a été fusionné dans la branche `develop` d'Evolution API
+  (PR #2296, décembre 2025) et n'était pas signalé dans une version publiée. Le module démarre donc en
+  **publication manuelle assistée** : à 07:30 / 18:00, n8n vous envoie sur votre WhatsApp l'image et le texte prêts
+  à transférer, et l'admin propose « copier le texte », « télécharger l'image », « ouvrir la chaîne », « j'ai publié ».
+- Le workflow sonde chaque jour la version installée (`GET /`, `/instance/connectionState`, `POST /chat/findChannels`)
+  et l'affiche dans l'onglet « מערכת ». Le mode automatique sur la chaîne reste refusé par le serveur tant que
+  `newsletter_send` ≠ `verified` (ce qui exige `findChannels` disponible **et** `NEWSLETTER_VERIFIED: true` après un test réel).
+
+### Mise en place (après validation sur la branche)
+
+1. **D1** : `npx wrangler d1 migrations apply yom-beyomo --remote` (ou coller `migrations/0006_whatsapp_manager.sql`
+   dans la console D1). Uniquement des `CREATE … IF NOT EXISTS` ; tout est **désactivé** par défaut.
+2. **Cloudflare Access** : application Self-hosted couvrant `yombeyomo.com/admin/*` **et** `yombeyomo.com/api/wa/admin/*`
+   (et `yom-beyomo.pages.dev` équivalent), policy Allow limitée à votre email.
+   **Ne pas** protéger `/api/wa/n8n/*` ni `/api/wa/media/*` (protégés par secret / signature).
+3. **Variables Cloudflare Pages** (type *Secret*) :
+   - `WA_ACCESS_AUD` : AUD de cette application Access (`ACCESS_TEAM_DOMAIN` existe déjà).
+   - `WA_N8N_SECRET` : 32+ caractères aléatoires (`openssl rand -hex 32`).
+   - `WA_MEDIA_SECRET` : 32+ caractères aléatoires, différent du précédent.
+4. **n8n** : importer `n8n/yom-beyomo-whatsapp-manager.json`, créer 3 credentials *Header Auth* :
+   - « Yom Beyomo Worker » : `Authorization` = `Bearer <WA_N8N_SECRET>`
+   - « Evolution API key » : `apikey` = clé Evolution
+   - « n8n API key » : `X-N8N-API-KEY` = clé API n8n (Settings → n8n API)
+
+   Remplir le nœud **Config** (URLs, instance, votre numéro). Lancer « Manual run — probe » puis vérifier l'onglet מערכת.
+5. **Anciens déclencheurs** : la sonde liste les workflows n8n actifs qui mentionnent WhatsApp/Evolution.
+   Rien n'est désactivé automatiquement : cliquer « השבתה » dans l'admin, n8n l'exécute au passage suivant.
+   Côté Cloudflare, aucun Worker du compte n'est lié à WhatsApp (vérifié : `hayom-yom-api` sert les traductions).
+6. Activer chaque type de publication dans « הגדרות », valider les brouillons de la veille (créés à 20:00),
+   tester un statut en mode test, puis passer `STATUS_TEST_ONLY` à `false`.
+
+### Développement et tests
+
+- Interface : éditer `admin-src/whatsapp.html` puis `node tools/embed-admin.mjs` (génère `functions/admin/_whatsapp_page.js`).
+- Workflow n8n : `python3 tools/build-n8n-workflow.py`.
+- Tests (SQLite réel, réseau simulé) : `node --test tests/wa.test.mjs` — Access, secret n8n, CSRF, création des brouillons,
+  validation, versions, anti-doublon, verrou, envoi incertain, expiration, Chabbat / bougies / Yom Tov / Hebcal indisponible,
+  anciens déclencheurs.
