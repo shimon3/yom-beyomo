@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>ניהול וואטסאפ · יום ביומו</title>
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;700&family=Assistant:wght@400;600;700&family=Heebo:wght@400;700&family=Rubik:wght@400;700&family=David+Libre:wght@400;700&family=Noto+Serif+Hebrew:wght@400;700&family=Secular+One&family=Suez+One&display=swap">
+<style nonce="__NONCE__">
+:root{--navy:#151B30;--gold:#D9AE57;--cream:#F4EDDF;--ink:#151B30;--muted:#5d6479;--line:#e3dccb;--card:#fffdf8;--bad:#a3332b;--warn:#9a6a12;--ok:#1f4f8a;
+  --f-text:"Frank Ruhl Libre",serif;--f-ui:"Assistant","Segoe UI",Arial,sans-serif;color-scheme:light}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0}body{background:var(--cream);color:var(--ink);font-family:var(--f-ui);font-size:15px;line-height:1.5;padding-bottom:env(safe-area-inset-bottom)}
+header.top{background:var(--navy);color:var(--cream);padding:12px 16px;position:sticky;top:0;z-index:5;box-shadow:0 2px 10px #0003}
+.bar{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--f-text);font-weight:700;font-size:1.2rem}
+.brand img{width:36px;height:36px;border-radius:8px}.brand small{display:block;font-family:var(--f-ui);font-weight:400;font-size:.75rem;color:var(--gold)}
+.daynav{display:flex;align-items:center;gap:6px;margin-inline-start:auto}
+.daynav button,.daynav input{background:transparent;border:1px solid #ffffff40;color:var(--cream);border-radius:8px;padding:6px 10px;font:inherit;min-height:38px}
+.daynav input{color-scheme:dark}
+nav.tabs{max-width:1100px;margin:10px auto 0;display:flex;gap:4px;overflow-x:auto}
+nav.tabs button{background:transparent;border:0;color:#f4eddfb0;padding:8px 12px;border-bottom:3px solid transparent;font:inherit;font-weight:600;white-space:nowrap;cursor:pointer}
+nav.tabs button[aria-selected=true]{color:var(--gold);border-color:var(--gold)}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.hdate{font-family:var(--f-text);font-size:1.35rem;font-weight:700;margin:4px 0 12px}
+.alert{border-radius:10px;padding:10px 14px;margin:0 0 10px;border:1px solid}
+.alert.err{background:#fbecea;border-color:#e6b9b4;color:var(--bad)}.alert.warn{background:#fbf3e2;border-color:#ead39f;color:var(--warn)}.alert.info{background:#eef2f9;border-color:#c9d4e8;color:var(--ok)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:0 1px 3px #151b3010}
+.card h2{font-family:var(--f-text);font-size:1.15rem;margin:0}
+.head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.badge{display:inline-block;border-radius:999px;padding:1px 10px;font-size:.8rem;font-weight:700;background:#ece6d6;color:var(--navy)}
+.badge.approved,.badge.sent,.badge.manual_done{background:var(--navy);color:var(--gold)}
+.badge.failed,.badge.unknown{background:#f3d3cf;color:var(--bad)}.badge.blocked,.badge.expired,.badge.cancelled{background:#e4e4e8;color:#555}
+.badge.manual_due,.badge.sending{background:#f6e3b8;color:#6e4a06}
+.time{color:var(--muted);font-size:.9rem;margin-inline-start:auto}
+.preview{display:flex;justify-content:center;background:#e9e3d4;border-radius:10px;padding:10px;margin-bottom:10px}
+.preview canvas{max-width:100%;max-height:420px;width:auto;height:auto;border-radius:6px;box-shadow:0 2px 8px #0002}
+.bubble{background:#fff;border-radius:10px;padding:10px 12px;white-space:pre-wrap;word-wrap:break-word;font-size:.95rem;border:1px solid var(--line);margin-bottom:10px;max-height:260px;overflow:auto}
+label{display:block;font-weight:600;font-size:.85rem;margin:8px 0 4px}
+textarea,input[type=text],input[type=url],select{width:100%;font:inherit;border:1px solid #cfc6b0;border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink)}
+textarea{min-height:170px;resize:vertical;line-height:1.55}
+.count{font-size:.8rem;color:var(--muted);text-align:left}.count.over{color:var(--bad);font-weight:700}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>div{flex:1;min-width:120px}
+.color{display:flex;gap:6px;align-items:center}.color input[type=color]{width:42px;height:38px;border:1px solid #cfc6b0;border-radius:8px;padding:2px;background:#fff}
+.color input[type=text]{direction:ltr;text-align:left;font-family:ui-monospace,monospace}
+details.style{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}details.style summary{cursor:pointer;font-weight:700;color:var(--navy)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button.btn{font:inherit;font-weight:700;border-radius:10px;padding:9px 14px;min-height:42px;cursor:pointer;border:1px solid var(--navy);background:#fff;color:var(--navy)}
+button.btn.primary{background:var(--navy);color:var(--gold)}button.btn.danger{border-color:var(--bad);color:var(--bad)}
+button.btn:disabled{opacity:.45;cursor:not-allowed}
+.err-list{color:var(--bad);font-size:.9rem;margin:8px 0 0;padding-inline-start:18px}
+.muted{color:var(--muted)}.small{font-size:.85rem}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.switch input{width:22px;height:22px;accent-color:var(--navy)}
+table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}tr.error td{color:var(--bad)}tr.warn td{color:var(--warn)}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--navy);color:var(--cream);padding:10px 16px;border-radius:10px;box-shadow:0 4px 14px #0004;z-index:20;max-width:90vw}
+.empty{text-align:center;padding:30px;border:2px dashed var(--line);border-radius:14px}
+.full{grid-column:1/-1}.auto{width:auto!important;margin-inline-start:auto}.mt{margin-top:16px}.m0{margin:0!important}
+code{direction:ltr;unicode-bidi:embed;background:#eee6d3;border-radius:4px;padding:0 4px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <div class="brand"><img src="/icon-192.png" alt=""><div>ניהול וואטסאפ<small>יום ביומו · ערוץ וסטטוס</small></div></div>
+    <div class="daynav">
+      <button type="button" id="prev" aria-label="יום קודם">‹</button>
+      <input type="date" id="day" aria-label="תאריך">
+      <button type="button" id="next" aria-label="יום הבא">›</button>
+      <button type="button" id="todayBtn">היום</button>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="posts" aria-selected="true">פרסומים</button>
+    <button role="tab" data-tab="settings" aria-selected="false">הגדרות</button>
+    <button role="tab" data-tab="history" aria-selected="false">היסטוריה ושגיאות</button>
+    <button role="tab" data-tab="system" aria-selected="false">מערכת</button>
+  </nav>
+</header>
+<main>
+  <div id="alerts"></div>
+  <section id="tab-posts">
+    <div class="hdate" id="hdate"></div>
+    <div id="posts" class="grid"></div>
+  </section>
+  <section id="tab-settings" hidden>
+    <div class="grid">
+      <div class="card"><h2>הפעלה לפי סוג פרסום</h2><p class="muted small">כל סוג מופעל או מושבת בנפרד. פרסום מושבת לא יישלח גם אם אושר.</p><div id="enabled"></div></div>
+      <div class="card"><h2>ערוץ וואטסאפ</h2>
+        <label for="chanMode">אופן הפרסום בערוץ</label>
+        <select id="chanMode"><option value="manual">ידני מסייע — תזכורת עם הטקסט והתמונה, אני מפרסם בעצמי</option><option value="auto">אוטומטי דרך Evolution API (רק אחרי אימות)</option></select>
+        <p class="small muted" id="chanModeNote"></p>
+        <label for="chanLink">קישור לערוץ</label>
+        <input type="url" id="chanLink" dir="ltr" placeholder="https://whatsapp.com/channel/...">
+        <div class="actions"><button class="btn primary" id="saveChannel">שמירה</button></div>
+      </div>
+      <div class="card"><h2>עיצוב ברירת מחדל</h2><p class="muted small">חל על טיוטות חדשות. ניתן לשנות כל פרסום בנפרד.</p><div id="defStyle"></div>
+        <div class="actions"><button class="btn primary" id="saveStyle">שמירת העיצוב</button></div></div>
+      <div class="card"><h2>כללים קבועים</h2><ul class="small">
+        <li>בוקר 07:30 (שעון ישראל): פרסום אחד בערוץ + סטטוס אחד.</li>
+        <li>ערב 18:00: מחשבה חסידית בערוץ.</li>
+        <li>לכל היותר 2 פרסומים בערוץ וסטטוס אחד ביום — נאכף במסד הנתונים.</li>
+        <li>אין פרסום בשבת וביום טוב, ולא מ־30 דקות לפני הדלקת נרות. אם לוח השנה לא זמין — אין פרסום.</li>
+        <li>שום דבר לא מתפרסם בלי אישור ידני. כל עריכה מבטלת את האישור.</li>
+        <li>פרסום שלא יצא עד שעה אחרי המועד — לא יישלח באיחור.</li>
+      </ul></div>
+    </div>
+  </section>
+  <section id="tab-history" hidden>
+    <div class="card">
+      <div class="head"><h2>יומן אירועים</h2>
+        <select id="level" class="auto"><option value="">הכול</option><option value="error">שגיאות</option><option value="warn">אזהרות</option><option value="info">מידע</option></select></div>
+      <div class="scroll"><table><thead><tr><th>זמן (UTC)</th><th>יום</th><th>משבצת</th><th>אירוע</th><th>פירוט</th></tr></thead><tbody id="events"></tbody></table></div>
+    </div>
+    <div class="card mt"><h2>פרסומים אחרונים</h2>
+      <div class="scroll"><table><thead><tr><th>יום</th><th>משבצת</th><th>סטטוס</th><th>נשלח</th><th>מזהה</th><th>שגיאה</th></tr></thead><tbody id="hposts"></tbody></table></div></div>
+  </section>
+  <section id="tab-system" hidden>
+    <div class="grid">
+      <div class="card"><h2>Evolution API — יכולות שנבדקו</h2><p class="muted small">נבדק על ידי זרימת n8n מול הגרסה המותקנת בפועל. פרסום אוטומטי בערוץ זמין רק אם נבדק ואומת.</p><div id="caps"></div></div>
+      <div class="card"><h2>סודות בשרת</h2><div id="secrets"></div></div>
+      <div class="card full"><h2>טריגרים ישנים</h2>
+        <p class="muted small">זרימות n8n פעילות שנראות קשורות לוואטסאפ. שום דבר לא מושבת אוטומטית: בקשת השבתה מבוצעת על ידי n8n רק אחרי לחיצה כאן.</p>
+        <div class="scroll"><table><thead><tr><th>שם</th><th>מזהה</th><th>פעיל</th><th>פירוט</th><th>פעולה</th></tr></thead><tbody id="legacy"></tbody></table></div></div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script nonce="__NONCE__">
+"use strict";
+const $ = s => document.querySelector(s);
+const el = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v); } for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(String(c))); return e; };
+const STATUS = { draft: "טיוטה", approved: "מאושר", sending: "בשליחה", sent: "פורסם", failed: "נכשל", unknown: "לא ודאי", cancelled: "בוטל", expired: "פג תוקף", blocked: "חסום", manual_due: "ממתין לפרסום ידני", manual_done: "פורסם ידנית" };
+const SLOT_NAMES = { channel_morning: "ערוץ · בוקר", status_morning: "סטטוס · בוקר", channel_evening: "ערוץ · מחשבה חסידית" };
+let S = null, day = null;
+
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 4200); }
+async function api(path, opts = {}) {
+  const res = await fetch("/api/wa/admin/" + path, { credentials: "same-origin", cache: "no-store", headers: opts.body ? { "content-type": "application/json" } : {}, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  let data = {}; try { data = await res.json(); } catch {}
+  if (!res.ok) { const e = new Error(data.message || (data.problems || []).join(" · ") || data.error || ("HTTP " + res.status)); e.data = data; throw e; }
+  return data;
+}
+const israelToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
+const shift = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const localTime = iso => new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+
+/* ---------- image rendering (canvas, in the browser) ---------- */
+const EMOJI = /[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu;
+const plainLine = s => s.replace(EMOJI, "").replace(/[*_~]/g, "").trim();
+function parseText(text) {
+  const lines = String(text || "").split("\n");
+  const noUrl = lines.filter(l => !/^https?:\/\//.test(l.trim()));
+  const header = plainLine(noUrl[0] || "");
+  const items = noUrl.map(plainLine).filter(l => /^[^:]{2,20}:\s*\S/.test(l)).map(l => { const i = l.indexOf(":"); return [l.slice(0, i).trim(), l.slice(i + 1).trim()]; });
+  const srcIdx = noUrl.findIndex(l => /^\s*—/.test(l));
+  const body = noUrl.slice(1, srcIdx > 0 ? srcIdx : undefined).map(l => l.replace(/[*_~]/g, "")).join("\n").trim();
+  const source = srcIdx > 0 ? plainLine(noUrl[srcIdx]).replace(/^—\s*/, "") : "";
+  return { header, items, body, source };
+}
+function wrap(ctx, text, max) {
+  const out = [];
+  for (const para of String(text).split("\n")) {
+    if (!para.trim()) { out.push(""); continue; }
+    let line = "";
+    for (const w of para.split(/\s+/)) { const t = line ? line + " " + w : w; if (ctx.measureText(t).width > max && line) { out.push(line); line = w; } else line = t; }
+    if (line) out.push(line);
+  }
+  return out;
+}
+const imgCache = new Map();
+function loadImg(src) {
+  if (!imgCache.has(src)) imgCache.set(src, new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; }));
+  return imgCache.get(src);
+}
+function alpha(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+async function render(canvas, post, style) {
+  const { w: W, h: H } = post.size, ctx = canvas.getContext("2d"), st = style;
+  canvas.width = W; canvas.height = H;
+  try { await Promise.all([document.fonts.load(`700 80px "${st.font}"`), document.fonts.load(`400 40px "${st.bodyFont}"`), document.fonts.load(`700 40px "${st.bodyFont}"`)]); } catch {}
+  ctx.fillStyle = st.bg; ctx.fillRect(0, 0, W, H);
+  if (st.asset) {
+    try {
+      const im = await loadImg("/api/wa/admin/asset/" + st.asset);
+      const sc = Math.max(W / im.width, H / im.height), iw = im.width * sc, ih = im.height * sc;
+      ctx.drawImage(im, (W - iw) / 2, (H - ih) / 2, iw, ih);
+      ctx.fillStyle = alpha(st.bg, .78); ctx.fillRect(0, 0, W, H);
+    } catch {}
+  }
+  const M = 80, vertical = H > W;
+  ctx.strokeStyle = st.accent; ctx.lineWidth = 4; ctx.strokeRect(34, 34, W - 68, H - 68);
+  ctx.lineWidth = 1.5; ctx.strokeRect(46, 46, W - 92, H - 92);
+  let y = vertical ? 150 : 90;
+  try {
+    const logo = await loadImg("/icon-512.png"), s = vertical ? 190 : 130, x = (W - s) / 2, r = s * .22;
+    ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, s, s, r); ctx.clip(); ctx.drawImage(logo, x, y, s, s); ctx.restore();
+    ctx.strokeStyle = st.accent; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(x, y, s, s, r); ctx.stroke();
+    y += s + (vertical ? 90 : 70);
+  } catch { y += 120; }
+  ctx.direction = "rtl"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = st.text; ctx.font = `700 ${vertical ? 104 : 78}px "${st.font}", serif`;
+  ctx.fillText("יום ביומו", W / 2, y); y += vertical ? 95 : 72;
+  const date = post.hebrew_date || "";
+  if (date) { ctx.fillStyle = st.accent; ctx.font = `700 ${vertical ? 64 : 50}px "${st.font}", serif`; ctx.fillText(date, W / 2, y); y += vertical ? 60 : 40; }
+  ctx.strokeStyle = alpha(st.accent, .6); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(W / 2 - 160, y); ctx.lineTo(W / 2 + 160, y); ctx.stroke();
+  y += vertical ? 110 : 72;
+  const p = parseText(post.text);
+  // The status caption is short: its image shows the same program as the morning channel post.
+  if (post.slot === "status_morning" && !p.items.length) { const m = (S.posts || []).find(x => x.slot === "channel_morning"); if (m) p.items = parseText(m.text).items; }
+  const bottom = H - (vertical ? 210 : 140), maxW = W - 2 * M - 40;
+  if (post.slot === "channel_evening") {
+    ctx.fillStyle = st.accent; ctx.font = `700 46px "${st.bodyFont}", sans-serif`; ctx.fillText("מחשבה חסידית", W / 2, y); y += 66;
+    let size = 40, lines;
+    for (;;) { ctx.font = `400 ${size}px "${st.font}", serif`; lines = wrap(ctx, p.body || "", maxW); if (lines.length * size * 1.5 <= bottom - y - 70 || size <= 28) break; size -= 2; }
+    const room = Math.floor((bottom - y - 70) / (size * 1.5));
+    if (lines.length > room) { lines = lines.slice(0, Math.max(1, room)); lines[lines.length - 1] += " …"; }
+    ctx.fillStyle = st.text;
+    for (const l of lines) { ctx.fillText(l, W / 2, y); y += size * 1.5; }
+    if (p.source) { ctx.fillStyle = st.accent; ctx.font = `400 30px "${st.bodyFont}", sans-serif`; for (const l of wrap(ctx, "— " + p.source, maxW).slice(0, 2)) { ctx.fillText(l, W / 2, Math.min(y + 30, bottom)); y += 42; } }
+  } else {
+    ctx.font = `400 ${vertical ? 46 : 38}px "${st.font}", serif`;
+    const items = p.items.length ? p.items : wrap(ctx, p.body || p.header, maxW).map(l => ["", l]);
+    if (vertical) { // centre heading + program in the tall format
+      const need = 90 + items.length * (56 + 58 + 34);
+      y = Math.max(y, y + (bottom - y - need) / 2);
+    }
+    ctx.textAlign = "center"; ctx.fillStyle = st.accent; ctx.font = `700 ${vertical ? 52 : 42}px "${st.bodyFont}", sans-serif`; ctx.fillText("שיעורי היום", W / 2, y); y += vertical ? 90 : 66;
+    ctx.textAlign = "right"; const right = W - M - 20;
+    for (const [k, v] of items) {
+      if (y > bottom) break;
+      if (k) { ctx.fillStyle = st.accent; ctx.font = `700 ${vertical ? 44 : 36}px "${st.bodyFont}", sans-serif`; ctx.fillText(k, right, y); y += vertical ? 56 : 46; }
+      ctx.fillStyle = st.text; ctx.font = `400 ${vertical ? 46 : 38}px "${st.font}", serif`;
+      for (const l of wrap(ctx, v, maxW).slice(0, 2)) { ctx.fillText(l, right, y); y += vertical ? 58 : 48; }
+      y += vertical ? 34 : 20;
+    }
+    ctx.textAlign = "center";
+  }
+  ctx.direction = "ltr"; ctx.fillStyle = st.accent; ctx.font = `600 ${vertical ? 40 : 32}px "${st.bodyFont}", sans-serif`;
+  ctx.fillText(new URL(S.settings.site_url).host, W / 2, H - (vertical ? 110 : 80));
+}
+const toB64 = blob => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = ko; r.readAsDataURL(blob); });
+const canvasJpeg = c => new Promise((ok, ko) => c.toBlob(b => b ? ok(b) : ko(new Error("jpeg")), "image/jpeg", .9));
+
+/* ---------- WhatsApp text preview ---------- */
+function waPreview(text) {
+  const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  return esc(text).replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/(^|\s)_([^_\n]+)_/g, "$1<i>$2</i>").replace(/~([^~\n]+)~/g, "<s>$1</s>");
+}
+
+/* ---------- style editor ---------- */
+function styleEditor(style, onChange) {
+  const box = el("div");
+  const color = (key, label) => {
+    const pick = el("input", { type: "color", value: style[key].toLowerCase(), "aria-label": label });
+    const hex = el("input", { type: "text", value: style[key], maxlength: 7, "aria-label": label + " HEX", pattern: "#[0-9A-Fa-f]{6}" });
+    pick.oninput = () => { hex.value = pick.value.toUpperCase(); style[key] = hex.value; onChange(); };
+    hex.oninput = () => { if (/^#[0-9a-f]{6}$/i.test(hex.value)) { pick.value = hex.value.toLowerCase(); style[key] = hex.value.toUpperCase(); onChange(); } };
+    return el("div", {}, el("label", {}, label), el("div", { class: "color" }, pick, hex));
+  };
+  const font = (key, label) => { const s = el("select", { "aria-label": label }, S.fonts.map(f => el("option", { value: f, selected: f === style[key] }, f))); s.onchange = () => { style[key] = s.value; onChange(); }; return el("div", {}, el("label", {}, label), s); };
+  const assetSel = el("select", { "aria-label": "תמונת רקע" }, el("option", { value: "" }, "ללא"), S.assets.map(a => el("option", { value: a.id, selected: a.id === style.asset }, a.name)));
+  assetSel.onchange = () => { style.asset = assetSel.value ? Number(assetSel.value) : null; onChange(); };
+  const file = el("input", { type: "file", accept: "image/jpeg,image/png", "aria-label": "העלאת תמונת רקע" });
+  file.onchange = async () => {
+    const f = file.files[0]; if (!f) return;
+    if (f.size > 1.5e6) return toast("התמונה גדולה מ־1.5MB");
+    try { const r = await api("asset", { method: "POST", body: { name: f.name, data: await toB64(f) } }); S.assets.unshift({ id: r.id, name: f.name }); assetSel.append(el("option", { value: r.id }, f.name)); assetSel.value = r.id; style.asset = r.id; onChange(); toast("התמונה הועלתה"); }
+    catch (e) { toast("שגיאה: " + e.message); }
+  };
+  box.append(el("div", { class: "row" }, color("bg", "רקע"), color("accent", "זהב / הדגשה"), color("text", "טקסט")),
+    el("div", { class: "row" }, font("font", "גופן כותרות וטקסט"), font("bodyFont", "גופן משני")),
+    el("div", { class: "row" }, el("div", {}, el("label", {}, "תמונת רקע"), assetSel), el("div", {}, el("label", {}, "העלאה (JPEG/PNG)"), file)),
+    el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: () => { Object.assign(style, { bg: "#151B30", accent: "#D9AE57", text: "#F4EDDF", font: "Frank Ruhl Libre", bodyFont: "Assistant", asset: null }); box.replaceWith(styleEditor(style, onChange)); onChange(); } }, "חזרה לצבעי האתר")));
+  return box;
+}
+
+/* ---------- posts ---------- */
+function postCard(post) {
+  const editable = ["draft", "approved", "failed", "expired", "blocked", "cancelled"].includes(post.status);
+  const style = { ...S.settings.default_style, ...post.style };
+  const draft = { ...post, style };
+  const canvas = el("canvas", { "aria-label": "תצוגה מקדימה של התמונה" });
+  const bubble = el("div", { class: "bubble", dir: "rtl" });
+  const ta = el("textarea", { dir: "rtl", maxlength: S.maxText, disabled: !editable });
+  ta.value = post.text;
+  const count = el("div", { class: "count", dir: "ltr" });
+  const srcRef = el("input", { type: "text", value: post.source_ref || "", disabled: !editable, placeholder: "למשל: היום יום, כ״ט חשון — ספריית ליובאוויטש" });
+  const srcUrl = el("input", { type: "url", dir: "ltr", value: post.source_url || "", disabled: !editable });
+  const errs = el("ul", { class: "err-list" });
+  let dirty = false, timer;
+  const refresh = () => { draft.text = ta.value; bubble.innerHTML = waPreview(ta.value); count.textContent = ta.value.length + " / " + S.maxText; count.classList.toggle("over", ta.value.length > S.maxText); clearTimeout(timer); timer = setTimeout(() => render(canvas, draft, style), 150); };
+  const markDirty = () => { dirty = true; saveBtn.disabled = false; approveBtn.disabled = true; approveBtn.title = "יש לשמור לפני אישור"; refresh(); };
+  ta.oninput = markDirty; srcRef.oninput = markDirty; srcUrl.oninput = markDirty;
+  const guard = S.guards[post.slot] || {};
+  const enabled = S.settings.enabled[post.slot];
+  const run = async (fn, okMsg) => { errs.replaceChildren(); try { await fn(); toast(okMsg); await load(); } catch (e) { (e.data?.problems || [e.message]).forEach(m => errs.append(el("li", {}, m))); } };
+  const saveBtn = el("button", { class: "btn", disabled: true, onclick: () => run(() => api(`post/${post.id}`, { method: "POST", body: { text: ta.value, style, source_ref: srcRef.value, source_url: srcUrl.value } }), "נשמר") }, "שמירה");
+  const approveBtn = el("button", { class: "btn primary", disabled: post.status !== "draft" || !enabled || guard.blocked,
+    onclick: () => run(async () => {
+      if (!confirm(`לאשר את "${SLOT_NAMES[post.slot]}" לפרסום ב־${localTime(post.scheduled_at)}?`)) throw new Error("בוטל");
+      await render(canvas, draft, style);
+      const b64 = await toB64(await canvasJpeg(canvas));
+      await api(`post/${post.id}/approve`, { method: "POST", body: { version: post.version, image: { data: b64 } } });
+    }, "אושר לפרסום") }, "אישור לפרסום");
+  if (!enabled) approveBtn.title = "סוג הפרסום מושבת בהגדרות";
+  const actions = el("div", { class: "actions" });
+  if (editable) actions.append(saveBtn, approveBtn);
+  if (["draft", "approved", "manual_due", "failed", "blocked"].includes(post.status))
+    actions.append(el("button", { class: "btn danger", onclick: () => confirm("לבטל את הפרסום?") && run(() => api(`post/${post.id}/cancel`, { method: "POST", body: {} }), "בוטל") }, "ביטול פרסום"));
+  if (["cancelled", "failed", "expired", "blocked"].includes(post.status) && Date.parse(post.scheduled_at) > Date.now())
+    actions.append(el("button", { class: "btn", onclick: () => run(() => api(`post/${post.id}/reopen`, { method: "POST", body: {} }), "הוחזר לטיוטה") }, "החזרה לטיוטה"));
+  if (post.target === "channel" && ["manual_due", "approved"].includes(post.status) && S.settings.channel_mode === "manual") {
+    actions.append(
+      el("button", { class: "btn", onclick: async () => { await navigator.clipboard.writeText(post.text); toast("הטקסט הועתק"); } }, "העתקת הטקסט"),
+      el("button", { class: "btn", onclick: async () => { const a = el("a", { href: URL.createObjectURL(await canvasJpeg(canvas)), download: `yom-beyomo-${post.day}-${post.slot}.jpg` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } }, "הורדת התמונה"),
+      ...(S.settings.channel_link ? [el("button", { class: "btn", onclick: () => window.open(S.settings.channel_link, "_blank", "noopener") }, "פתיחת הערוץ")] : []),
+      el("button", { class: "btn primary", onclick: () => confirm("לסמן שפרסמתם בערוץ? הפעולה נספרת במכסה היומית.") && run(() => api(`post/${post.id}/manual-done`, { method: "POST", body: {} }), "סומן כפורסם") }, "פרסמתי בערוץ"));
+  }
+  if (post.status === "unknown")
+    actions.append(el("button", { class: "btn primary", onclick: () => run(() => api(`post/${post.id}/confirm-unknown`, { method: "POST", body: { published: true } }), "עודכן") }, "בדקתי: פורסם"),
+      el("button", { class: "btn", onclick: () => run(() => api(`post/${post.id}/confirm-unknown`, { method: "POST", body: { published: false } }), "עודכן") }, "בדקתי: לא פורסם"));
+
+  const notes = [];
+  if (!enabled) notes.push(el("div", { class: "alert warn small" }, "סוג פרסום זה מושבת בהגדרות."));
+  if (guard.blocked) notes.push(el("div", { class: "alert warn small" }, "חסום: " + guard.reason));
+  if (post.last_error) notes.push(el("div", { class: "alert " + (["failed", "unknown"].includes(post.status) ? "err" : "info") + " small" }, post.last_error));
+  if (post.status === "approved") notes.push(el("div", { class: "alert info small" }, `מאושר (${post.approved_by || ""}). כל עריכה תבטל את האישור.`));
+  const card = el("article", { class: "card" },
+    el("div", { class: "head" }, el("h2", {}, SLOT_NAMES[post.slot]), el("span", { class: "badge " + post.status }, STATUS[post.status] || post.status), el("span", { class: "time" }, localTime(post.scheduled_at) + " · " + (post.size.w === post.size.h ? "ריבוע" : "אנכי"))),
+    notes, el("div", { class: "preview" }, canvas), el("label", {}, "תצוגה כמו בוואטסאפ"), bubble,
+    el("label", {}, "טקסט הפרסום"), ta, count,
+    post.slot === "channel_evening" ? [el("label", {}, "מקור (חובה — ללא ציטוטים מומצאים)"), srcRef, el("label", {}, "קישור למקור"), srcUrl] : null,
+    editable ? el("details", { class: "style" }, el("summary", {}, "צבעים, גופנים ותמונה"), styleEditor(style, markDirty)) : null,
+    actions, errs);
+  refresh();
+  return card;
+}
+
+async function load() {
+  try {
+    S = await api("state?day=" + encodeURIComponent(day));
+  } catch (e) { $("#alerts").replaceChildren(el("div", { class: "alert err" }, "שגיאה בטעינה: " + e.message)); return; }
+  $("#day").value = S.day;
+  const alerts = [];
+  if (!S.secrets.n8n) alerts.push(el("div", { class: "alert err" }, "WA_N8N_SECRET לא מוגדר ב־Cloudflare — n8n לא יוכל לפרסם."));
+  if (!S.secrets.media) alerts.push(el("div", { class: "alert err" }, "WA_MEDIA_SECRET לא מוגדר ב־Cloudflare — תמונות לא יישלחו."));
+  if (!S.capabilities.evolution_version) alerts.push(el("div", { class: "alert warn" }, "עדיין לא התקבלה בדיקת יכולות מ־n8n (לשונית מערכת)."));
+  if (S.ledger.length) alerts.push(el("div", { class: "alert info" }, "כבר פורסם היום: " + S.ledger.map(s => SLOT_NAMES[s]).join(", ")));
+  $("#alerts").replaceChildren(...alerts);
+  $("#hdate").textContent = (S.posts[0]?.hebrew_date || "") + " · " + new Intl.DateTimeFormat("he-IL", { dateStyle: "full", timeZone: "UTC" }).format(new Date(S.day + "T12:00:00Z"));
+  const box = $("#posts");
+  if (!S.posts.length) {
+    box.replaceChildren(el("div", { class: "empty card full" }, el("p", {}, "אין עדיין טיוטות ליום זה."),
+      el("button", { class: "btn primary", onclick: async () => { try { const r = await api("prepare", { method: "POST", body: { day } }); toast("נוצרו " + r.created.length + " טיוטות" + (r.missing.length ? " · חסר: " + r.missing.join(", ") : "")); load(); } catch (e) { toast("שגיאה: " + e.message); } } }, "יצירת טיוטות מהמקורות")));
+  } else {
+    box.replaceChildren(...S.posts.map(postCard));
+    if (S.posts.some(p => p.status === "draft")) box.append(el("div", { class: "full" }, el("button", { class: "btn", onclick: async () => { if (!confirm("לטעון מחדש את הטקסטים מהמקורות? טיוטות שנערכו יוחלפו.")) return; try { await api("prepare", { method: "POST", body: { day, regenerate: true } }); load(); } catch (e) { toast(e.message); } } }, "רענון הטיוטות מהמקורות")));
+  }
+  renderSettings(); renderSystem();
+  if (!$("#tab-history").hidden) loadHistory();
+}
+
+function renderSettings() {
+  const en = $("#enabled"); en.replaceChildren();
+  for (const k of Object.keys(SLOT_NAMES)) {
+    const cb = el("input", { type: "checkbox", checked: !!S.settings.enabled[k], "aria-label": SLOT_NAMES[k] });
+    cb.onchange = async () => { try { await api("settings", { method: "POST", body: { enabled: { [k]: cb.checked } } }); toast(cb.checked ? "הופעל" : "הושבת"); load(); } catch (e) { cb.checked = !cb.checked; toast(e.message); } };
+    en.append(el("label", { class: "switch" }, el("span", {}, SLOT_NAMES[k] + " · " + (S.slots[k].time)), cb));
+  }
+  $("#chanMode").value = S.settings.channel_mode;
+  const verified = S.capabilities.newsletter_send?.value === "verified";
+  $("#chanMode").querySelector("[value=auto]").disabled = !verified;
+  $("#chanModeNote").textContent = verified ? "פרסום בערוץ אומת בגרסה המותקנת." : "פרסום אוטומטי בערוץ לא אומת בגרסה המותקנת של Evolution API — נשאר ידני מסייע: n8n שולח לך את הטקסט והתמונה, ואת/ה מפרסם/ת בערוץ.";
+  $("#chanLink").value = S.settings.channel_link || "";
+  const def = { ...S.settings.default_style };
+  $("#defStyle").replaceChildren(styleEditor(def, () => {}));
+  $("#saveStyle").onclick = async () => { try { await api("settings", { method: "POST", body: { default_style: def } }); toast("העיצוב נשמר"); load(); } catch (e) { toast(e.message); } };
+}
+$("#saveChannel").onclick = async () => { try { await api("settings", { method: "POST", body: { channel_mode: $("#chanMode").value, channel_link: $("#chanLink").value } }); toast("נשמר"); load(); } catch (e) { toast(e.message); } };
+
+function renderSystem() {
+  const names = { evolution_version: "גרסת Evolution API", evolution_reachable: "השרת זמין", instance: "מופע", connection_state: "מצב החיבור", send_text: "sendText", send_media: "sendMedia", send_status: "sendStatus (סטטוס)", find_channels: "chat/findChannels (ערוצים)", newsletter_send: "פרסום בערוץ", notes: "הערות" };
+  const rows = Object.entries(names).map(([k, n]) => el("tr", {}, el("th", {}, n), el("td", {}, S.capabilities[k] ? String(S.capabilities[k].value) : "—"), el("td", { class: "muted small" }, S.capabilities[k]?.checked || "")));
+  $("#caps").replaceChildren(el("table", {}, el("tbody", {}, rows)));
+  $("#secrets").replaceChildren(el("table", {}, el("tbody", {},
+    el("tr", {}, el("th", {}, "WA_N8N_SECRET"), el("td", {}, S.secrets.n8n ? "מוגדר" : "חסר")),
+    el("tr", {}, el("th", {}, "WA_MEDIA_SECRET"), el("td", {}, S.secrets.media ? "מוגדר" : "חסר")))),
+    el("p", { class: "small muted" }, "מפתח Evolution API נשמר רק ב־n8n על השרת, אף פעם לא כאן ולא בדפדפן."));
+  const tb = $("#legacy"); tb.replaceChildren();
+  if (!S.legacy.length) tb.append(el("tr", {}, el("td", { colspan: 5, class: "muted" }, "לא דווחו זרימות ישנות.")));
+  for (const l of S.legacy) {
+    const act = l.action === "deactivated" ? "הושבת" : l.action === "deactivate_requested" ? "ממתין להשבתה ב־n8n" : l.action === "keep" ? "נשמר" : "";
+    const btns = el("div", { class: "actions m0" });
+    if (l.active && l.action !== "deactivate_requested") btns.append(el("button", { class: "btn danger", onclick: () => confirm(`לבקש השבתה של "${l.name}"? n8n יבצע בהרצה הבאה.`) && legacyAct(l.id, "deactivate_requested") }, "השבתה"));
+    if (l.action === "deactivate_requested") btns.append(el("button", { class: "btn", onclick: () => legacyAct(l.id, "none") }, "ביטול הבקשה"));
+    if (l.action === "none" && l.active) btns.append(el("button", { class: "btn", onclick: () => legacyAct(l.id, "keep") }, "להשאיר"));
+    tb.append(el("tr", {}, el("td", {}, l.name), el("td", { dir: "ltr" }, l.id), el("td", {}, l.active ? "כן" : "לא"), el("td", { class: "small" }, l.detail || ""), el("td", {}, act, btns)));
+  }
+}
+async function legacyAct(id, action) { try { await api("legacy/" + encodeURIComponent(id), { method: "POST", body: { action } }); toast("עודכן"); load(); } catch (e) { toast(e.message); } }
+
+async function loadHistory() {
+  try {
+    const h = await api("history?level=" + encodeURIComponent($("#level").value));
+    $("#events").replaceChildren(...(h.events.length ? h.events.map(e => el("tr", { class: e.level }, el("td", { dir: "ltr" }, e.created), el("td", {}, e.day || ""), el("td", {}, SLOT_NAMES[e.slot] || ""), el("td", {}, e.kind), el("td", {}, e.detail || ""))) : [el("tr", {}, el("td", { colspan: 5, class: "muted" }, "אין אירועים"))]));
+    $("#hposts").replaceChildren(...h.posts.map(p => el("tr", { class: ["failed", "unknown"].includes(p.status) ? "error" : "" }, el("td", {}, p.day), el("td", {}, SLOT_NAMES[p.slot]), el("td", {}, STATUS[p.status] || p.status), el("td", { dir: "ltr" }, p.sent_at || ""), el("td", { dir: "ltr" }, p.provider_message_id || ""), el("td", {}, p.last_error || ""))));
+  } catch (e) { toast(e.message); }
+}
+$("#level").onchange = loadHistory;
+
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav.tabs button").forEach(x => x.setAttribute("aria-selected", String(x === b)));
+  document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "tab-" + b.dataset.tab);
+  if (b.dataset.tab === "history") loadHistory();
+});
+const go = d => { day = d; history.replaceState(null, "", "?day=" + d); load(); };
+$("#prev").onclick = () => go(shift(day, -1));
+$("#next").onclick = () => go(shift(day, 1));
+$("#todayBtn").onclick = () => go(israelToday());
+$("#day").onchange = () => /^\d{4}-\d{2}-\d{2}$/.test($("#day").value) && go($("#day").value);
+const q = new URLSearchParams(location.search).get("day");
+go(/^\d{4}-\d{2}-\d{2}$/.test(q || "") ? q : israelToday());
+</script>
+</body>
+</html>
