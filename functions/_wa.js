@@ -157,7 +157,14 @@ export async function dailySources(day, { fetchImpl = fetch, hayomyom } = {}) {
     const parasha = find(/^Parashat Hashavua$/i), tanya = find(/^Tanya Yomi$/i), rambam = find(/^Daily Rambam \(3 Chapters\)$/i);
     const wd = weekday(day);
     if (parasha?.displayValue?.he && wd <= 5) out.chumash = `פרשת ${parasha.displayValue.he}, עלייה ${ALIYA[wd]}`;
-    if (tanya?.displayValue?.he) out.tanya = tanya.displayValue.he;
+    // Sefaria's Tanya Yomi display value is only a date ("כ כסלו"): use the Hebrew name of the starting reference.
+    if (tanya?.ref) {
+      try {
+        const t = await getJson(fetchImpl, `https://www.sefaria.org/api/v3/texts/${encodeURIComponent(tanya.ref)}?return_format=text_only`);
+        const he = String(t.heRef || "").split("; ").pop().replace(/^תניא,\s*/, "");
+        if (he) out.tanya = `${he} ואילך`;
+      } catch { /* left out rather than guessed */ }
+    }
     if (rambam?.displayValue?.he) out.rambam = rambam.displayValue.he;
   } else out.missing.push("sefaria");
   if (hy.status === "fulfilled") {

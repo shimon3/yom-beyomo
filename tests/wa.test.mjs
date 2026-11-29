@@ -56,9 +56,10 @@ globalThis.fetch = async (input) => {
     if (end === "2026-12-06") items.push({ category: "holiday", date: "2026-12-06", yomtov: true, hebrew: "חג בדיקה" });
     return J({ items });
   }
+  if (url.hostname === "www.sefaria.org" && url.pathname.startsWith("/api/v3/texts/")) return J({ heRef: "תניא, חלק ראשון; ליקוטי אמרים ב׳:א׳" });
   if (url.hostname === "www.sefaria.org") return J({ calendar_items: [
     { title: { en: "Parashat Hashavua" }, displayValue: { he: "וישלח" } },
-    { title: { en: "Tanya Yomi" }, displayValue: { he: "תניא, ליקוטי אמרים, פרק ב" } },
+    { title: { en: "Tanya Yomi" }, displayValue: { he: "י״א כסלו" }, ref: "Tanya, Part I; Likkutei Amarim 2:1" },
     { title: { en: "Daily Rambam (3 Chapters)" }, displayValue: { he: "הלכות דעות ג-ה" } }] });
   if (url.hostname === "api.chassidushub.org") return J({ hayomYom: [{
     data: { label: { he: "<h3>י״א כסלו</h3>" }, body: { profile: "chabad-library", versions: [{ language: "he", segments: [{ text: ["הנה פסקה מקורית מהיום יום שמשמשת לבדיקה בלבד."] }] }] } },
@@ -134,6 +135,7 @@ test("drafts are built from sources, verbatim, everything disabled by default", 
   const m = post("2026-12-01", "channel_morning");
   assert.match(m.text, /פרשת וישלח, עלייה שלישית/); // Tuesday
   assert.match(m.text, /תהילים: פרקים ס׳–ס״ה/); // 11 Kislev → Psalms 60–65
+  assert.match(m.text, /תניא: ליקוטי אמרים ב׳:א׳ ואילך/);
   assert.match(m.text, /https:\/\/yombeyomo\.com\/\?d=2026-12-01/);
   const e = post("2026-12-01", "channel_evening");
   assert.match(e.text, /הנה פסקה מקורית מהיום יום/);
