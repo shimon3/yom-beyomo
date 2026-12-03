@@ -58,6 +58,7 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:7px 6px;
 .scroll{overflow-x:auto}tr.error td{color:var(--bad)}tr.warn td{color:var(--warn)}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--navy);color:var(--cream);padding:10px 16px;border-radius:10px;box-shadow:0 4px 14px #0004;z-index:20;max-width:90vw}
 .empty{text-align:center;padding:30px;border:2px dashed var(--line);border-radius:14px}
+.card.focus{outline:3px solid var(--gold);outline-offset:3px;scroll-margin-top:130px}
 .full{grid-column:1/-1}.auto{width:auto!important;margin-inline-start:auto}.mt{margin-top:16px}.m0{margin:0!important}
 code{direction:ltr;unicode-bidi:embed;background:#eee6d3;border-radius:4px;padding:0 4px}
 </style>
@@ -328,7 +329,7 @@ function postCard(post) {
   if (guard.blocked) notes.push(el("div", { class: "alert warn small" }, "חסום: " + guard.reason));
   if (post.last_error) notes.push(el("div", { class: "alert " + (["failed", "unknown"].includes(post.status) ? "err" : "info") + " small" }, post.last_error));
   if (post.status === "approved") notes.push(el("div", { class: "alert info small" }, `מאושר (${post.approved_by || ""}). כל עריכה תבטל את האישור.`));
-  const card = el("article", { class: "card" },
+  const card = el("article", { class: "card", "data-slot": post.slot },
     el("div", { class: "head" }, el("h2", {}, SLOT_NAMES[post.slot]), el("span", { class: "badge " + post.status }, STATUS[post.status] || post.status), el("span", { class: "time" }, localTime(post.scheduled_at) + " · " + (post.size.w === post.size.h ? "ריבוע" : "אנכי"))),
     notes, el("div", { class: "preview" }, canvas), el("label", {}, "תצוגה כמו בוואטסאפ"), bubble,
     el("label", {}, "טקסט הפרסום"), ta, count,
@@ -416,13 +417,22 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "tab-" + b.dataset.tab);
   if (b.dataset.tab === "history") loadHistory();
 });
-const go = d => { day = d; history.replaceState(null, "", "?day=" + d); load(); };
+const go = d => { day = d; history.replaceState(null, "", "?day=" + d); return load(); };
 $("#prev").onclick = () => go(shift(day, -1));
 $("#next").onclick = () => go(shift(day, 1));
 $("#todayBtn").onclick = () => go(israelToday());
 $("#day").onchange = () => /^\d{4}-\d{2}-\d{2}$/.test($("#day").value) && go($("#day").value);
-const q = new URLSearchParams(location.search).get("day");
-go(/^\d{4}-\d{2}-\d{2}$/.test(q || "") ? q : israelToday());
+const params = new URLSearchParams(location.search), q = params.get("day"), focus = params.get("focus");
+go(/^\d{4}-\d{2}-\d{2}$/.test(q || "") ? q : israelToday()).then(() => {
+  // Deep link from the Telegram reminder: bring the post to review into view. Approval still needs a tap (never automatic).
+  if (!focus || !SLOT_NAMES[focus]) return;
+  const card = document.querySelector(`article.card[data-slot="${focus}"]`);
+  if (!card) return toast("הפרסום לא נמצא ליום זה");
+  card.classList.add("focus");
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  const p = (S.posts || []).find(x => x.slot === focus);
+  if (p && p.status !== "draft") toast("הפרסום כבר במצב: " + (STATUS[p.status] || p.status));
+});
 </script>
 </body>
 </html>

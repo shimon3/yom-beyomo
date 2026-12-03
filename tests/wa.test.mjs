@@ -95,7 +95,7 @@ async function A(path, body, { method = body ? "POST" : "GET", jwt = true, origi
 async function N(path, body, { auth = "Bearer " + SECRET } = {}) {
   const headers = { "content-type": "application/json" }; if (auth) headers.authorization = auth;
   const req = new Request(ORIGIN + "/api/wa/n8n/" + path, { method: body ? "POST" : "GET", headers, body: body ? JSON.stringify(body) : undefined });
-  const res = await n8n({ request: req, env, params: { path: path.split("/") } });
+  const res = await n8n({ request: req, env, params: { path: path.split("?")[0].split("/") } });
   return { status: res.status, body: await res.json().catch(() => null) };
 }
 const post = (day, slot) => env.DB.raw.prepare("SELECT * FROM wa_posts WHERE day = ? AND slot = ?").get(day, slot);
@@ -270,6 +270,58 @@ test("legacy triggers are only listed; deactivation needs an explicit admin requ
   assert.equal(acts.length, 1); assert.equal(acts[0].workflowId, "17");
   await N("legacy-ack", { id: "17", ok: true });
   assert.equal(env.DB.raw.prepare("SELECT action FROM wa_legacy_triggers").get().action, "deactivated");
+});
+
+test("Telegram reminder: pending drafts, quiet on Shabbat until Havdalah, expired posts reported once", async () => {
+  await enableAll();
+  NOW = Date.parse("2026-12-07T18:00:00Z"); // Monday 20:00 Israel
+  assert.equal((await N("prepare", {})).status, 200);
+  let r = await N("pending?for=tomorrow");
+  assert.equal(r.status, 200); assert.equal(r.body.day, "2026-12-08"); assert.equal(r.body.quiet, false);
+  assert.deepEqual(r.body.items.map(i => i.slot).sort(), ["channel_evening", "channel_morning", "status_morning"]);
+  const st = r.body.items.find(i => i.slot === "status_morning");
+  assert.equal(st.approve_url, "https://yombeyomo.com/admin/whatsapp?day=2026-12-08&focus=status_morning");
+  assert.equal(st.time, "07:30"); assert.ok(st.text.length > 0);
+  assert.equal((await approve("2026-12-08", "status_morning")).status, 200);
+  r = await N("pending?for=tomorrow");
+  assert.ok(!r.body.items.some(i => i.slot === "status_morning"), "approved posts are not reminded");
+  NOW = Date.parse("2026-12-08T05:00:00Z"); // 07:00 Israel, last reminder for today
+  r = await N("pending?for=today");
+  assert.equal(r.body.day, "2026-12-08");
+  assert.deepEqual(r.body.items.map(i => i.slot).sort(), ["channel_evening", "channel_morning"]);
+  NOW = Date.parse("2026-12-08T05:40:00Z"); // 07:40: the morning slot time has passed
+  r = await N("pending?for=today");
+  assert.deepEqual(r.body.items.map(i => i.slot), ["channel_evening"], "no reminder once the time has passed");
+  // disabled types are never reminded
+  await A("settings", { enabled: { channel_morning: false, status_morning: true, channel_evening: false } });
+  NOW = Date.parse("2026-12-07T18:30:00Z");
+  r = await N("pending?for=tomorrow");
+  assert.deepEqual(r.body.items.map(i => i.slot), []);
+  // Shabbat: quiet until Havdalah (mock 17:15 Israel), then reminders may go out
+  NOW = Date.parse("2026-12-05T10:00:00Z");
+  r = await N("pending?for=tomorrow"); assert.equal(r.body.quiet, true);
+  NOW = Date.parse("2026-12-05T16:00:00Z"); // 18:00 Israel, after Havdalah
+  r = await N("pending?for=tomorrow"); assert.equal(r.body.quiet, false);
+  // calendar unreadable → quiet (fail-closed)
+  hebcalDown = true; r = await N("pending?for=tomorrow"); assert.equal(r.body.quiet, true); hebcalDown = false;
+  // an approved status not sent within the window expires and is reported once; disabled types are not reported
+  await enableAll();
+  await A("settings", { enabled: { channel_morning: false, status_morning: true, channel_evening: true } });
+  NOW = Date.parse("2026-12-08T06:45:00Z"); // 08:45 Israel
+  let d = await N("due");
+  assert.deepEqual(d.body.expired.map(e => e.slot), ["status_morning"]);
+  assert.equal(d.body.expired[0].label, "סטטוס · בוקר");
+  assert.equal(post("2026-12-08", "channel_morning").status, "expired");
+  d = await N("due"); assert.deepEqual(d.body.expired, [], "reported only once");
+  await enableAll();
+});
+
+test("admin page supports the Telegram deep link (focus) without auto-approving", async () => {
+  const html = readFileSync(new URL("../admin-src/whatsapp.html", import.meta.url), "utf8");
+  assert.match(html, /params\.get\("focus"\)/);
+  assert.match(html, /"data-slot": post\.slot/);
+  const tail = html.slice(html.indexOf('params.get("focus")'));
+  assert.ok(!/\/approve`/.test(tail), "the deep link never calls the approve API by itself");
 });
 
 test("history lists errors", async () => {

@@ -85,8 +85,9 @@ export function sanitizeStyle(s) {
    - on a day with candle lighting, from 30 min before candle lighting;
    - if the calendar cannot be read (no data = no publication). */
 const GUARD_MARGIN_MIN = 30;
-export async function calendarGuard(day, atIso, fetchImpl = fetch) {
-  if (weekday(day) === 6) return { blocked: true, reason: "שבת" };
+export async function calendarGuard(day, atIso, fetchImpl = fetch, { exactTime = false } = {}) {
+  // exactTime: on Saturday, only block until Havdalah (used to decide whether a notification may go out now).
+  if (weekday(day) === 6 && !exactTime) return { blocked: true, reason: "שבת" };
   const url = `https://www.hebcal.com/hebcal?v=1&cfg=json&maj=on&min=off&mod=off&nx=off&ss=off&mf=off&s=off&c=on&b=40&M=on&i=on&geo=geoname&geonameid=281184&start=${addDays(day, -1)}&end=${day}`;
   let items;
   try {
@@ -108,6 +109,11 @@ export async function calendarGuard(day, atIso, fetchImpl = fetch) {
       return { blocked: true, reason: "לפני הבדלה (" + d.slice(11, 16) + ")" };
   }
   return { blocked: false };
+}
+
+/** Is it Shabbat / Yom Tov right now in Israel? Used to hold back notifications (fail-closed). */
+export async function quietNow(nowMs = Date.now(), fetchImpl = fetch) {
+  return calendarGuard(israelDay(nowMs), new Date(nowMs).toISOString(), fetchImpl, { exactTime: true });
 }
 
 /* ---------- content sources (the same ones the site uses) ---------- */

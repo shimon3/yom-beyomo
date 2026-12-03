@@ -1,7 +1,8 @@
 /* n8n ↔ Worker API. Authenticated with Authorization: Bearer <WA_N8N_SECRET>.
    The Worker decides WHAT may be sent and WHEN; n8n only executes and reports back.
 
-   GET  /api/wa/n8n/due            → posts to send now (+ manual reminders), after every guard
+   GET  /api/wa/n8n/due            → posts to send now (+ manual reminders, + just-expired posts to notify), after every guard
+   GET  /api/wa/n8n/pending?for=tomorrow|today → drafts still waiting for approval (Telegram reminder)
    POST /api/wa/n8n/claim          {id}                → atomic lock before calling Evolution API
    POST /api/wa/n8n/result         {id, token, outcome:"sent"|"not_sent"|"unknown", message_id?, error?}
    POST /api/wa/n8n/reminded       {id}                → manual-assisted reminder delivered to the admin
@@ -12,8 +13,8 @@
    POST /api/wa/n8n/legacy-ack     {id, ok, error?}
 */
 import {
-  json, readJson, requireN8n, getSettings, event, calendarGuard, signedMediaUrl, prepareDay,
-  israelDay, addDays, validDay, GRACE_MIN, STALE_SENDING_MIN,
+  json, readJson, requireN8n, getSettings, event, calendarGuard, signedMediaUrl, prepareDay, quietNow,
+  israelDay, addDays, validDay, GRACE_MIN, STALE_SENDING_MIN, SLOTS,
 } from "../../../_wa.js";
 import { hayomyomSource } from "../_hayomyom.js";
 
@@ -28,6 +29,7 @@ export async function onRequest(ctx) {
   const method = request.method;
   try {
     if (method === "GET" && route === "due") return await due(request, env);
+    if (method === "GET" && route === "pending") return await pending(request, env);
     if (method === "POST" && route === "claim") return await claim(request, env, await readJson(request));
     if (method === "POST" && route === "result") return await result(env, await readJson(request));
     if (method === "POST" && route === "reminded") return await reminded(env, await readJson(request));
@@ -73,6 +75,9 @@ async function due(request, env) {
     "UPDATE wa_posts SET status = 'expired', last_error = CASE status WHEN 'draft' THEN 'לא אושר בזמן' ELSE 'לא נשלח בחלון הזמן' END, updated = datetime('now') WHERE status IN ('draft','approved') AND scheduled_at < ?1 RETURNING id, day, slot")
     .bind(graceIso).all();
   for (const p of expired.results || []) await event(env, { post: p, kind: "expired", level: "warn", detail: "חלון הזמן עבר" }).run();
+  // Reported to n8n once (the UPDATE above only matches each post once) so it can notify the admin. Disabled types are not reported.
+  const expiredReport = (expired.results || []).filter(p => settings.enabled[p.slot])
+    .map(p => ({ id: p.id, day: p.day, slot: p.slot, label: SLOTS[p.slot]?.label || p.slot }));
 
   // 3. Approved posts whose time has come.
   const rows = (await env.DB.prepare(
@@ -101,7 +106,26 @@ async function due(request, env) {
   for (const p of pending)
     manual.push({ id: p.id, day: p.day, slot: p.slot, text: p.text, media_url: await signedMediaUrl(env, origin, p), mime: p.mime,
       fileName: `yom-beyomo-${p.day}-${p.slot}.jpg`, channel_link: settings.channel_link || "" });
-  return json({ now: nowIso, channel_mode: settings.channel_mode, send, manual });
+  return json({ now: nowIso, channel_mode: settings.channel_mode, send, manual, expired: expiredReport });
+}
+
+/** Drafts still waiting for approval, for the Telegram reminder (20:00 for tomorrow, 07:00 for today).
+    quiet = true during Shabbat / Yom Tov (or when the calendar is unreadable): n8n then sends nothing. */
+async function pending(request, env) {
+  const url = new URL(request.url), now = Date.now();
+  const forWhat = url.searchParams.get("for") === "today" ? "today" : "tomorrow";
+  const day = forWhat === "today" ? israelDay(now) : addDays(israelDay(now), 1);
+  const settings = await getSettings(env);
+  const quiet = await quietNow(now);
+  const rows = (await env.DB.prepare(
+    "SELECT id, day, slot, scheduled_at, text, hebrew_date FROM wa_posts WHERE day = ?1 AND status = 'draft' AND scheduled_at > ?2 ORDER BY scheduled_at, slot")
+    .bind(day, iso(now)).all()).results || [];
+  const items = rows.filter(p => settings.enabled[p.slot]).map(p => ({
+    id: p.id, slot: p.slot, label: SLOTS[p.slot]?.label || p.slot, scheduled_at: p.scheduled_at,
+    time: SLOTS[p.slot]?.time || "", hebrew_date: p.hebrew_date || "", text: p.text,
+    approve_url: `${settings.site_url}/admin/whatsapp?day=${p.day}&focus=${p.slot}`,
+  }));
+  return json({ day, for: forWhat, quiet: !!quiet.blocked, quiet_reason: quiet.blocked ? quiet.reason : null, items });
 }
 
 async function block(env, p, reason) {
