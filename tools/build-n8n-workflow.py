@@ -61,7 +61,7 @@ return [{ json: {
   STATUS_TEST_ONLY: true,                         // true = status visible only to ADMIN_NUMBER. Set false after a successful test.
   NEWSLETTER_VERIFIED: false,                     // set true ONLY after a manual test post to the channel through Evolution succeeded
   N8N_URL: "http://localhost:5678",               // this n8n, for listing / deactivating old workflows
-  TELEGRAM_CHAT_ID: "",                           // your Telegram chat id: reminders (20:00 + 07:00), results, expirations. Empty = no Telegram.
+  TELEGRAM_CHAT_ID: "287755938",                  // your Telegram chat id: reminders (20:00 + 07:00), results, expirations. Empty = no Telegram.
 } }];""", [220, 300])
 for t in ["Every 5 minutes", "Daily 20:00 — prepare tomorrow", "Daily 06:00 — probe Evolution + old triggers", "Manual run — probe", "Daily 07:00 — last reminder"]:
     link(t, "Config")
