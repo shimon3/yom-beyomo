@@ -37,11 +37,12 @@ function makeDB() {
 let NOW = Date.parse("2026-11-30T18:00:00Z");
 const realNow = Date.now; Date.now = () => NOW;
 let hebcalDown = false;
+const TG_CALLS = [];
 const keys = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
 const jwk = { ...(await crypto.subtle.exportKey("jwk", keys.publicKey)), kid: "k1" };
 const TEAM = "https://team.cloudflareaccess.com", AUD = "wa-aud";
 const HEB = { "2026-12-01": [11, "י״א כסלו תשפ״ז"], "2026-12-02": [12, "י״ב כסלו תשפ״ז"], "2026-12-04": [14, "י״ד כסלו תשפ״ז"], "2026-12-05": [15, "ט״ו כסלו תשפ״ז"], "2026-12-06": [16, "ט״ז כסלו תשפ״ז"] };
-globalThis.fetch = async (input) => {
+globalThis.fetch = async function (input) {
   const url = new URL(typeof input === "string" ? input : input.url);
   const J = o => new Response(JSON.stringify(o), { headers: { "content-type": "application/json" } });
   if (url.href.startsWith(TEAM + "/cdn-cgi/access/certs")) return J({ keys: [jwk] });
@@ -64,6 +65,7 @@ globalThis.fetch = async (input) => {
   if (url.hostname === "api.chassidushub.org") return J({ hayomYom: [{
     data: { label: { he: "<h3>י״א כסלו</h3>" }, body: { profile: "chabad-library", versions: [{ language: "he", segments: [{ text: ["הנה פסקה מקורית מהיום יום שמשמשת לבדיקה בלבד."] }] }] } },
     bodySource: { url: "https://chabadlibrary.org/books/test", rights: "credit", credit: "ספריית ליובאוויטש" } }] });
+  if (url.hostname === "api.telegram.org") { TG_CALLS.push({ method: url.pathname.split("/").pop(), body: JSON.parse(await new Response(input instanceof Request ? input.body : arguments[1].body).text()) }); return J({ ok: true, result: { url: "https://yombeyomo.com/api/wa/telegram", pending_update_count: 0 } }); }
   throw new Error("unexpected fetch " + url.href);
 };
 async function accessJwt(email = "samuel@example.com") {
@@ -84,7 +86,9 @@ const { onRequestGet: page } = await import("../functions/admin/whatsapp.js");
 const W = await import("../functions/_wa.js");
 const ORIGIN = "https://yombeyomo.com";
 const SECRET = "n".repeat(40);
-const env = { DB: makeDB(), ACCESS_TEAM_DOMAIN: TEAM, WA_ACCESS_AUD: AUD, WA_N8N_SECRET: SECRET, WA_MEDIA_SECRET: "m".repeat(40) };
+const env = { DB: makeDB(), ACCESS_TEAM_DOMAIN: TEAM, WA_ACCESS_AUD: AUD, WA_N8N_SECRET: SECRET, WA_MEDIA_SECRET: "m".repeat(40),
+  TG_BOT_TOKEN: "123456:" + "A".repeat(30), TG_WEBHOOK_SECRET: "w".repeat(40), TG_ADMIN_CHAT_ID: "287755938" };
+const { onRequestPost: tgHook } = await import("../functions/api/wa/telegram.js");
 async function A(path, body, { method = body ? "POST" : "GET", jwt = true, origin = ORIGIN } = {}) {
   const headers = { "content-type": "application/json" };
   if (jwt) headers["cf-access-jwt-assertion"] = await accessJwt();
@@ -372,6 +376,42 @@ test("Telegram approval: server-rendered image, approve / stale / cancel from th
   const c = await N("cancel", { id: ch.id, version: ch.version });
   assert.equal(c.status, 200); assert.equal(post("2026-12-09", "channel_morning").status, "cancelled");
   assert.equal((await N("cancel", { id: ch.id, version: ch.version })).status, 409);
+});
+
+test("Telegram webhook: secret, admin only, approve then buttons removed; setup", async () => {
+  await enableAll();
+  NOW = Date.parse("2026-12-14T18:00:00Z"); // Monday 20:00
+  await N("prepare", {});
+  const st = (await N("pending?for=tomorrow")).body.items.find(i => i.slot === "status_morning");
+  const ru = new URL(st.render_url);
+  await renderMod.onRequestPost({ request: new Request(ru, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ image: fakeJpeg(1080, 1920) }) }), env, params: { id: ru.pathname.split("/").pop() } });
+  const hook = (update, secret = "w".repeat(40)) => tgHook({ request: new Request(ORIGIN + "/api/wa/telegram", { method: "POST",
+    headers: { "content-type": "application/json", ...(secret ? { "x-telegram-bot-api-secret-token": secret } : {}) }, body: JSON.stringify(update) }), env });
+  const cb = (from, data) => ({ callback_query: { id: "Q", data, from: { id: from }, message: { message_id: 9, chat: { id: from },
+    reply_markup: { inline_keyboard: [[{ text: "✅", callback_data: data }], [{ text: "🔗", url: "https://yombeyomo.com/admin/whatsapp" }]] } } } });
+  const data = `wa:a:${st.id}:${st.version}`;
+  assert.equal((await hook(cb(287755938, data), null)).status, 403);
+  assert.equal((await hook(cb(287755938, data), "x".repeat(40))).status, 403);
+  TG_CALLS.length = 0;
+  assert.equal((await hook(cb(111, data))).status, 200);
+  assert.equal(post("2026-12-15", "status_morning").status, "draft", "a stranger cannot approve");
+  assert.match(TG_CALLS[0].body.text, /Non autorisé/);
+  TG_CALLS.length = 0;
+  await hook(cb(287755938, data));
+  assert.equal(post("2026-12-15", "status_morning").status, "approved");
+  assert.deepEqual(TG_CALLS.map(c => c.method), ["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+  assert.match(TG_CALLS[0].body.text, /Approuvé/);
+  assert.deepEqual(TG_CALLS[1].body.reply_markup.inline_keyboard, [[{ text: "🔗", url: "https://yombeyomo.com/admin/whatsapp" }]]);
+  TG_CALLS.length = 0;
+  await hook(cb(287755938, data));
+  assert.match(TG_CALLS[0].body.text, /Déjà traité/);
+  // setup points the webhook to this site with the secret
+  TG_CALLS.length = 0;
+  const s = await A("telegram/setup");
+  assert.equal(s.status, 200); assert.equal(s.body.ok, true);
+  assert.equal(TG_CALLS[0].method, "setWebhook");
+  assert.equal(TG_CALLS[0].body.url, "https://yombeyomo.com/api/wa/telegram");
+  assert.equal(TG_CALLS[0].body.secret_token, "w".repeat(40));
 });
 
 test("history lists errors", async () => {

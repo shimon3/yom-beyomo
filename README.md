@@ -193,11 +193,16 @@ ne peut pas être validée sans texte **et** source saisis à la main. Aucune ci
    - n8n l'appelle (`BROWSERLESS_URL` dans Config) pour ouvrir `/api/wa/media/render/:id` (URL signée, 30 min) :
      la page dessine l'image avec **le même code** que la page admin (`admin-src/render.js`) et l'enregistre
      pour cette version exacte du brouillon. Telegram reçoit la photo + ✅ Publier / ❌ Annuler / 🔗 Voir.
-   - Importer aussi `n8n/yom-beyomo-telegram-approvals.json` (déclencheur Telegram) et le publier.
+   - Les clics arrivent **directement sur le site** (webhook Telegram → `/api/wa/telegram`), pas dans n8n.
+     Variables Cloudflare Pages : `TG_BOT_TOKEN` (*Secret*, le token du bot), `TG_WEBHOOK_SECRET`
+     (*Secret*, 32+ caractères `A-Z a-z 0-9 _ -`), `TG_ADMIN_CHAT_ID` (votre id Telegram). Puis ouvrir une fois
+     `https://yombeyomo.com/api/wa/admin/telegram/setup` (protégé par Access) pour brancher le webhook.
      Seuls les clics venant de votre compte Telegram sont acceptés ; le Worker revérifie tout
      (version, Chabbat, heure, quota, type activé). Un brouillon modifié depuis le message ne peut plus être
      approuvé depuis Telegram (« modifié depuis ce message »).
    - Sans browserless, ou si le rendu échoue : message texte avec le lien, comme avant.
+   - browserless peut aussi être le service hébergé (browserless.io) : `BROWSERLESS_URL` = `https://production-ams.browserless.io`
+     et le token collé dans Config (dans n8n, jamais dans Git).
 
 ### Développement et tests
 
