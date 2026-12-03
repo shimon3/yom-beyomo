@@ -2,7 +2,9 @@
    The Worker decides WHAT may be sent and WHEN; n8n only executes and reports back.
 
    GET  /api/wa/n8n/due            → posts to send now (+ manual reminders, + just-expired posts to notify), after every guard
-   GET  /api/wa/n8n/pending?for=tomorrow|today → drafts still waiting for approval (Telegram reminder)
+   GET  /api/wa/n8n/pending?for=tomorrow|today → drafts still waiting for approval (Telegram reminder), with render + preview URLs
+   POST /api/wa/n8n/approve        {id, version}       → approval from the admin's Telegram button (needs the server-rendered image)
+   POST /api/wa/n8n/cancel         {id, version}       → cancellation from the admin's Telegram button
    POST /api/wa/n8n/claim          {id}                → atomic lock before calling Evolution API
    POST /api/wa/n8n/result         {id, token, outcome:"sent"|"not_sent"|"unknown", message_id?, error?}
    POST /api/wa/n8n/reminded       {id}                → manual-assisted reminder delivered to the admin
@@ -13,7 +15,7 @@
    POST /api/wa/n8n/legacy-ack     {id, ok, error?}
 */
 import {
-  json, readJson, requireN8n, getSettings, event, calendarGuard, signedMediaUrl, prepareDay, quietNow,
+  json, readJson, requireN8n, getSettings, event, calendarGuard, signedMediaUrl, signedRenderUrl, prepareDay, quietNow, approvalProblems,
   israelDay, addDays, validDay, GRACE_MIN, STALE_SENDING_MIN, SLOTS,
 } from "../../../_wa.js";
 import { hayomyomSource } from "../_hayomyom.js";
@@ -30,6 +32,8 @@ export async function onRequest(ctx) {
   try {
     if (method === "GET" && route === "due") return await due(request, env);
     if (method === "GET" && route === "pending") return await pending(request, env);
+    if (method === "POST" && route === "approve") return await tgApprove(env, await readJson(request));
+    if (method === "POST" && route === "cancel") return await tgCancel(env, await readJson(request));
     if (method === "POST" && route === "claim") return await claim(request, env, await readJson(request));
     if (method === "POST" && route === "result") return await result(env, await readJson(request));
     if (method === "POST" && route === "reminded") return await reminded(env, await readJson(request));
@@ -118,13 +122,18 @@ async function pending(request, env) {
   const settings = await getSettings(env);
   const quiet = await quietNow(now);
   const rows = (await env.DB.prepare(
-    "SELECT id, day, slot, scheduled_at, text, hebrew_date FROM wa_posts WHERE day = ?1 AND status = 'draft' AND scheduled_at > ?2 ORDER BY scheduled_at, slot")
+    "SELECT id, day, slot, version, scheduled_at, text, hebrew_date FROM wa_posts WHERE day = ?1 AND status = 'draft' AND scheduled_at > ?2 ORDER BY scheduled_at, slot")
     .bind(day, iso(now)).all()).results || [];
-  const items = rows.filter(p => settings.enabled[p.slot]).map(p => ({
-    id: p.id, slot: p.slot, label: SLOTS[p.slot]?.label || p.slot, scheduled_at: p.scheduled_at,
+  const origin = url.origin, items = [];
+  for (const p of rows.filter(p => settings.enabled[p.slot])) items.push({
+    id: p.id, version: p.version, slot: p.slot, label: SLOTS[p.slot]?.label || p.slot, scheduled_at: p.scheduled_at,
     time: SLOTS[p.slot]?.time || "", hebrew_date: p.hebrew_date || "", text: p.text,
     approve_url: `${settings.site_url}/admin/whatsapp?day=${p.day}&focus=${p.slot}`,
-  }));
+    // headless browser opens render_url → the page draws the image and stores it for this exact version;
+    // preview_url then serves that image to Telegram (valid until after the publication time).
+    render_url: await signedRenderUrl(env, origin, p),
+    preview_url: await signedMediaUrl(env, origin, p, 16 * 3600),
+  });
   return json({ day, for: forWhat, quiet: !!quiet.blocked, quiet_reason: quiet.blocked ? quiet.reason : null, items });
 }
 
@@ -219,3 +228,37 @@ async function legacy(env, b) {
   return json({ ok: true, count: stmts.length });
 }
 
+/* ---------- Telegram buttons (the n8n workflow checks that the click comes from the admin's own chat) ---------- */
+async function tgApprove(env, b) {
+  if (!b || !Number.isInteger(b.id) || !Number.isInteger(b.version)) return json({ error: "bad-request" }, 400);
+  const p = await env.DB.prepare("SELECT * FROM wa_posts WHERE id = ?1").bind(b.id).first();
+  if (!p) return json({ ok: false, error: "not-found", message: "Publication introuvable." }, 404);
+  if (p.status !== "draft") return json({ ok: false, error: "not-draft", status: p.status, message: "Déjà traité (" + p.status + ")." }, 409);
+  if (p.version !== b.version) return json({ ok: false, error: "stale-version", message: "Modifié depuis ce message : ouvre la page pour vérifier et approuver." }, 409);
+  const settings = await getSettings(env);
+  if (!settings.enabled[p.slot]) return json({ ok: false, error: "disabled", message: "Ce type de publication est désactivé dans les réglages." }, 409);
+  const problems = await approvalProblems(env, p);
+  const media = await env.DB.prepare("SELECT width, height FROM wa_media WHERE post_id = ?1 AND version = ?2").bind(p.id, p.version).first();
+  const size = SLOTS[p.slot];
+  if (!media) problems.push("אין תמונה לגרסה זו");
+  else if (media.width !== size.w || media.height !== size.h) problems.push("גודל תמונה שגוי");
+  if (problems.length) return json({ ok: false, error: "cannot-approve", problems, message: "Impossible d'approuver : " + problems.join(" · ") }, 422);
+  const r = await env.DB.batch([
+    env.DB.prepare("UPDATE wa_posts SET status = 'approved', approved_version = version, approved_at = datetime('now'), approved_by = 'telegram', last_error = NULL, updated = datetime('now') WHERE id = ?1 AND status = 'draft' AND version = ?2")
+      .bind(p.id, p.version),
+    event(env, { post: p, kind: "approve", detail: `אושר מטלגרם (גרסה ${p.version})` }),
+  ]);
+  if (!r[0].meta?.changes) return json({ ok: false, error: "race", message: "Modifié entre-temps, réessaie depuis la page." }, 409);
+  return json({ ok: true, label: SLOTS[p.slot].label, time: SLOTS[p.slot].time, day: p.day });
+}
+
+async function tgCancel(env, b) {
+  if (!b || !Number.isInteger(b.id) || !Number.isInteger(b.version)) return json({ error: "bad-request" }, 400);
+  const p = await env.DB.prepare("SELECT * FROM wa_posts WHERE id = ?1").bind(b.id).first();
+  if (!p) return json({ ok: false, error: "not-found", message: "Publication introuvable." }, 404);
+  if (!["draft", "approved"].includes(p.status)) return json({ ok: false, error: "bad-transition", status: p.status, message: "Trop tard : statut " + p.status + "." }, 409);
+  const r = await env.DB.prepare("UPDATE wa_posts SET status = 'cancelled', approved_version = NULL, updated = datetime('now') WHERE id = ?1 AND status IN ('draft','approved')").bind(p.id).run();
+  if (!r.meta?.changes) return json({ ok: false, error: "race", message: "Modifié entre-temps." }, 409);
+  await event(env, { post: p, kind: "cancel", detail: "בוטל מטלגרם" }).run();
+  return json({ ok: true, label: SLOTS[p.slot].label, day: p.day });
+}

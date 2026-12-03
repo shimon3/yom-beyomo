@@ -1,4 +1,4 @@
-/* GET /api/wa/media/:id?v=&exp=&sig= — approved image of a post, for Evolution API to download.
+/* GET /api/wa/media/:id?v=&exp=&sig= — image of a post, for Evolution API (approved) or Telegram (draft preview) to download.
    Only reachable with a short-lived HMAC signature issued to n8n; no key is ever in the URL. */
 import { verifyMediaSig } from "../../../_wa.js";
 
@@ -9,7 +9,7 @@ export async function onRequestGet({ request, env, params }) {
   if (!env.DB || !Number.isInteger(id) || !Number.isInteger(v)) return deny();
   if (!(await verifyMediaSig(env, id, v, url.searchParams.get("exp"), url.searchParams.get("sig")))) return deny();
   const row = await env.DB.prepare(
-    "SELECT m.mime, m.data FROM wa_media m JOIN wa_posts p ON p.id = m.post_id WHERE m.post_id = ?1 AND m.version = ?2 AND p.version = ?2 AND p.status IN ('approved','sending','sent','manual_due','manual_done')")
+    "SELECT m.mime, m.data FROM wa_media m JOIN wa_posts p ON p.id = m.post_id WHERE m.post_id = ?1 AND m.version = ?2 AND p.version = ?2 AND p.status IN ('draft','approved','sending','sent','manual_due','manual_done')")
     .bind(id, v).first();
   if (!row) return deny();
   // D1 may return BLOBs as ArrayBuffer or as an array of numbers depending on the runtime.

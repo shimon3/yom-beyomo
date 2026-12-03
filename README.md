@@ -186,6 +186,18 @@ ne peut pas être validée sans texte **et** source saisis à la main. Aucune ci
    - 07:00 : dernier rappel si ce n'est toujours pas approuvé.
    - Après l'envoi : publié / refusé / incertain. Publication expirée : prévenu une fois.
    - Aucun message pendant Chabbat et Yom Tov (jusqu'à la Havdala), ni si le calendrier est illisible.
+8. **Approuver depuis Telegram** (bouton « ✅ Publier ») :
+   - Sur le VPS, à côté de n8n (même réseau Docker) : un Chrome sans interface, par ex.
+     `docker run -d --name browserless --restart unless-stopped --network stack_default -e CONCURRENT=2 ghcr.io/browserless/chromium`
+     (ou le même service dans le docker-compose de n8n). Ne pas l'exposer sur Internet.
+   - n8n l'appelle (`BROWSERLESS_URL` dans Config) pour ouvrir `/api/wa/media/render/:id` (URL signée, 30 min) :
+     la page dessine l'image avec **le même code** que la page admin (`admin-src/render.js`) et l'enregistre
+     pour cette version exacte du brouillon. Telegram reçoit la photo + ✅ Publier / ❌ Annuler / 🔗 Voir.
+   - Importer aussi `n8n/yom-beyomo-telegram-approvals.json` (déclencheur Telegram) et le publier.
+     Seuls les clics venant de votre compte Telegram sont acceptés ; le Worker revérifie tout
+     (version, Chabbat, heure, quota, type activé). Un brouillon modifié depuis le message ne peut plus être
+     approuvé depuis Telegram (« modifié depuis ce message »).
+   - Sans browserless, ou si le rendu échoue : message texte avec le lien, comme avant.
 
 ### Développement et tests
 

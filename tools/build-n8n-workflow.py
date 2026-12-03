@@ -30,6 +30,17 @@ def http(name, method, url, pos, cred=None, body=None, full=False, never_error=F
     if full or never_error:
         p["options"]["response"] = {"response": {"fullResponse": full, "neverError": never_error}}
     return node(name, "n8n-nodes-base.httpRequest", 4.2, p, pos, **extra)
+def telegram_photo(name, pos):
+    # Photo of the server-rendered draft + ✅ Publier / ❌ Annuler (handled by the "Telegram approvals" workflow) + 🔗 page.
+    btn = lambda text, **f: {"text": text, "additionalFields": f}
+    p = {"operation": "sendPhoto", "chatId": "={{ $json.chat_id }}", "file": "={{ $json.photo }}",
+         "replyMarkup": "inlineKeyboard",
+         "inlineKeyboard": {"rows": [
+             {"row": {"buttons": [btn("✅ Publier", callback_data="={{ 'wa:a:' + $json.id + ':' + $json.version }}"),
+                                  btn("❌ Annuler", callback_data="={{ 'wa:c:' + $json.id + ':' + $json.version }}")]}},
+             {"row": {"buttons": [btn("🔗 Voir / modifier", url="={{ $json.url }}")]}}]},
+         "additionalFields": {"caption": "={{ $json.caption }}", "appendAttribution": False}}
+    return node(name, "n8n-nodes-base.telegram", 1.2, p, pos, credentials={"telegramApi": TG}, onError="continueRegularOutput")
 def telegram(name, pos, button=None):
     p = {"chatId": "={{ $json.chat_id }}", "text": "={{ $json.text }}",
          "additionalFields": {"appendAttribution": False, "disable_web_page_preview": True}}
@@ -61,6 +72,8 @@ return [{ json: {
   STATUS_TEST_ONLY: true,                         // true = status visible only to ADMIN_NUMBER. Set false after a successful test.
   NEWSLETTER_VERIFIED: false,                     // set true ONLY after a manual test post to the channel through Evolution succeeded
   N8N_URL: "http://localhost:5678",               // this n8n, for listing / deactivating old workflows
+  BROWSERLESS_URL: "http://browserless:3000",     // headless Chrome next to n8n (draws the image for the Telegram ✅ Publier button). Empty = link only.
+  BROWSERLESS_TOKEN: "",                          // browserless TOKEN, if you set one
   TELEGRAM_CHAT_ID: "287755938",                  // your Telegram chat id: reminders (20:00 + 07:00), results, expirations. Empty = no Telegram.
 } }];""", [220, 300])
 for t in ["Every 5 minutes", "Daily 20:00 — prepare tomorrow", "Daily 06:00 — probe Evolution + old triggers", "Manual run — probe", "Daily 07:00 — last reminder"]:
@@ -169,26 +182,57 @@ http("Worker: pending (tomorrow)", "GET", SITE + "/api/wa/n8n/pending?for=tomorr
 link("Worker: prepare tomorrow", "Worker: pending (tomorrow)")
 http("Worker: pending (today)", "GET", SITE + "/api/wa/n8n/pending?for=today", [900, 460], cred=WORKER)
 link("Route", "Worker: pending (today)", 3)
-code("Telegram: reminder text", r"""// quiet = Shabbat / Yom Tov now (or calendar unreadable): send nothing.
+code("Telegram: pending items", r"""// quiet = Shabbat / Yom Tov now (or calendar unreadable): send nothing.
 const cfg = $('Config').first().json;
 if (!cfg.TELEGRAM_CHAT_ID) return [];
 const out = [];
 for (const it of $input.all()) {
   const d = it.json;
   if (d.quiet) continue;
-  for (const p of d.items || []) {
-    const head = d.for === 'today' ? '⏰ Dernier rappel — pas encore approuvé' : '📿 Prêt pour demain';
-    const body = String(p.text || '');
-    out.push({ json: { chat_id: String(cfg.TELEGRAM_CHAT_ID), url: p.approve_url,
-      text: head + '\n' + p.label + ' · ' + (p.hebrew_date || d.day) + ' · ' + p.time + '\n\n'
-        + (body.length > 700 ? body.slice(0, 700) + '…' : body)
-        + '\n\n👉 Vérifie et approuve avant ' + p.time + ', sinon rien ne sera publié.' } });
-  }
+  for (const p of d.items || []) out.push({ json: { ...p, for: d.for, day: d.day } });
 }
 return out;""", [1340, 400])
-link("Worker: pending (tomorrow)", "Telegram: reminder text"); link("Worker: pending (today)", "Telegram: reminder text")
-telegram("Telegram: reminder", [1560, 400], button="✅ Vérifier et approuver")
-link("Telegram: reminder text", "Telegram: reminder")
+link("Worker: pending (tomorrow)", "Telegram: pending items"); link("Worker: pending (today)", "Telegram: pending items")
+RENDER_FN = """export default async function ({ page, context }) {
+  await page.setBypassCSP(true);
+  await page.setViewport({ width: 1200, height: 2000, deviceScaleFactor: 1 });
+  await page.goto(context.url, { waitUntil: 'networkidle2', timeout: 45000 });
+  await page.waitForSelector('body[data-done]', { timeout: 45000 });
+  const done = await page.$eval('body', b => b.dataset.done);
+  return { data: { done }, type: 'application/json' };
+}"""
+http("Browserless: render image", "POST",
+     "={{ " + C + ".BROWSERLESS_URL }}/function{{ " + C + ".BROWSERLESS_TOKEN ? '?token=' + " + C + ".BROWSERLESS_TOKEN : '' }}", [1560, 400],
+     body="={{ JSON.stringify({ code: " + json.dumps(RENDER_FN) + ", context: { url: $json.render_url } }) }}",
+     full=True, never_error=True, timeout=90000, onError="continueRegularOutput")
+link("Telegram: pending items", "Browserless: render image")
+code("Telegram: approval card", r"""// Image rendered → photo with ✅ Publier / ❌ Annuler. Otherwise → text with the link (approve in the page).
+const cfg = $('Config').first().json, items = $('Telegram: pending items').all();
+return $input.all().map((it, i) => {
+  const p = items[i].json, r = it.json;
+  const done = r.body && (r.body.done || (r.body.data && r.body.data.done));
+  const head = p.for === 'today' ? '⏰ Dernier rappel — pas encore approuvé' : '📿 Prêt pour demain';
+  const body = String(p.text || '');
+  const short = (n) => body.length > n ? body.slice(0, n) + '…' : body;
+  const base = { chat_id: String(cfg.TELEGRAM_CHAT_ID), url: p.approve_url, id: p.id, version: p.version };
+  if (cfg.BROWSERLESS_URL && done === 'ok')
+    return { json: { ...base, mode: 'photo', photo: p.preview_url,
+      caption: head + '\n' + p.label + ' · ' + (p.hebrew_date || p.day) + ' · ' + p.time + '\n\n' + short(650)
+        + '\n\n✅ Publier = approuvé, envoi automatique à ' + p.time + '.' } };
+  return { json: { ...base, mode: 'text',
+    text: head + '\n' + p.label + ' · ' + (p.hebrew_date || p.day) + ' · ' + p.time + '\n\n' + short(700)
+      + '\n\n👉 Vérifie et approuve avant ' + p.time + ', sinon rien ne sera publié.'
+      + (cfg.BROWSERLESS_URL ? '\n(image non générée : ' + String(done || r.statusCode || 'erreur') + ')' : '') } };
+});""", [1780, 400])
+link("Browserless: render image", "Telegram: approval card")
+mrule = lambda key: {"conditions": {"options": {"caseSensitive": True, "leftValue": "", "typeValidation": "strict"},
+        "conditions": [{"leftValue": "={{ $json.mode }}", "rightValue": key, "operator": {"type": "string", "operation": "equals"}}],
+        "combinator": "and"}, "renameOutput": True, "outputKey": key}
+node("Photo or text", "n8n-nodes-base.switch", 3.2, {"rules": {"values": [mrule("photo"), mrule("text")]}, "options": {}}, [2000, 400])
+link("Telegram: approval card", "Photo or text")
+telegram_photo("Telegram: photo + buttons", [2220, 340])
+telegram("Telegram: reminder", [2220, 480], button="✅ Vérifier et approuver")
+link("Photo or text", "Telegram: photo + buttons", 0); link("Photo or text", "Telegram: reminder", 1)
 
 # ---------- probe branch: real capabilities of the installed Evolution API ----------
 http("Evolution: GET / (version)", "GET", "={{ " + C + ".EVO_URL }}/", [900, 600], full=True, never_error=True, onError="continueRegularOutput")
@@ -249,3 +293,43 @@ wf = {"name": "Yom Beyomo — WhatsApp Manager", "nodes": nodes, "connections": 
 out = pathlib.Path(__file__).resolve().parent.parent / "n8n" / "yom-beyomo-whatsapp-manager.json"
 out.write_text(json.dumps(wf, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("ok", len(nodes), "nodes →", out)
+
+# ================= second workflow: Telegram buttons (✅ Publier / ❌ Annuler) =================
+nodes, conns = [], {}
+node("Telegram: button clicked", "n8n-nodes-base.telegramTrigger", 1.2, {"updates": ["callback_query"], "additionalFields": {}}, [0, 0],
+     credentials={"telegramApi": TG}, webhookId=str(uuid.uuid5(uuid.NAMESPACE_URL, "yb-wa/telegram-approvals")))
+code("Check and parse", r"""// ✏️ Same values as the Config node of the WhatsApp Manager.
+const SITE = "https://yombeyomo.com", ADMIN_CHAT_ID = "287755938";
+const q = $input.first().json.callback_query;
+if (!q) return [];
+const m = /^wa:(a|c):(\d+):(\d+)$/.exec(String(q.data || ''));
+const allowed = String(q.from && q.from.id) === ADMIN_CHAT_ID;   // only the admin's own Telegram account
+return [{ json: { query_id: q.id, chat_id: String(q.message && q.message.chat && q.message.chat.id || ADMIN_CHAT_ID), site: SITE,
+  ok: !!(m && allowed), reason: !allowed ? 'Non autorisé.' : !m ? 'Bouton inconnu.' : null,
+  // not allowed → 'noop' (404 on the Worker): nothing can be approved or cancelled
+  route: m && allowed ? (m[1] === 'a' ? 'approve' : 'cancel') : 'noop', id: m ? Number(m[2]) : null, version: m ? Number(m[3]) : null } }];""", [220, 0])
+link("Telegram: button clicked", "Check and parse")
+http("Worker: approve / cancel", "POST", "={{ $json.site }}/api/wa/n8n/{{ $json.route }}", [440, 0], cred=WORKER,
+     body="={{ JSON.stringify({ id: $json.id, version: $json.version }) }}", full=True, never_error=True, onError="continueRegularOutput")
+link("Check and parse", "Worker: approve / cancel")
+code("Answer", r"""const q = $('Check and parse').first().json, r = $input.first().json || {}, b = r.body || {};
+let text;
+if (!q.ok) text = '⛔ ' + q.reason;
+else if (b.ok && q.route === 'approve') text = '✅ Approuvé : ' + b.label + ' partira à ' + b.time + ' (' + b.day + ').';
+else if (b.ok) text = '❌ Annulé : ' + b.label + ' (' + b.day + ') ne sera pas publié.';
+else text = '⚠️ ' + (b.message || ('Erreur ' + (r.statusCode || '')));
+return [{ json: { query_id: q.query_id, chat_id: q.chat_id, text: text.slice(0, 190), full: text } }];""", [660, 0])
+link("Worker: approve / cancel", "Answer")
+node("Telegram: answer button", "n8n-nodes-base.telegram", 1.2,
+     {"resource": "callback", "queryId": "={{ $json.query_id }}", "additionalFields": {"text": "={{ $json.text }}"}}, [880, -80],
+     credentials={"telegramApi": TG}, onError="continueRegularOutput")
+node("Telegram: confirmation", "n8n-nodes-base.telegram", 1.2,
+     {"chatId": "={{ $json.chat_id }}", "text": "={{ $json.full }}", "additionalFields": {"appendAttribution": False}}, [880, 80],
+     credentials={"telegramApi": TG}, onError="continueRegularOutput")
+link("Answer", "Telegram: answer button"); link("Answer", "Telegram: confirmation")
+wf2 = {"name": "Yom Beyomo — Telegram approvals", "nodes": nodes, "connections": conns, "active": False,
+       "settings": {"executionOrder": "v1", "timezone": "Asia/Jerusalem", "saveDataErrorExecution": "all", "saveDataSuccessExecution": "all"},
+       "pinData": {}, "meta": {"templateCredsSetupCompleted": False}, "tags": []}
+out2 = out.parent / "yom-beyomo-telegram-approvals.json"
+out2.write_text(json.dumps(wf2, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+print("ok", len(nodes), "nodes →", out2)
