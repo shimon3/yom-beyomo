@@ -18,7 +18,7 @@ const PAGE=`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta nam
 <section><h2>Pings refusés · 30 jours</h2><p class="note">bot = robot ou aperçu de lien · foreign = appel venu d'un autre site · quota = plus de 20 nouveaux appareils par réseau et par jour.</p><div class="scroll"><table><thead><tr><th>Date</th><th>Raison</th><th>Nombre</th></tr></thead><tbody id="rejects"></tbody></table></div></section>
 <section><h2>Langues</h2><div class="scroll"><table><thead><tr><th>Langue</th><th>Visites</th></tr></thead><tbody id="languages"></tbody></table></div></section>
 <section><h2>Villes sélectionnées dans les réglages</h2><p class="note">Ce ne sont pas des données de géolocalisation.</p><div class="scroll"><table><thead><tr><th>Ville</th><th>Visites</th></tr></thead><tbody id="cities"></tbody></table></div></section>
-<section><h2>Avis (100 plus récents)</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Note</th><th>Message</th><th>Contact (privé)</th><th>Langue</th><th>Page</th></tr></thead><tbody id="feedback"></tbody></table></div></section>
+<section><h2>Avis (100 plus récents)</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Note</th><th>Message</th><th>Contact (privé)</th><th>Langue</th><th>Page</th><th>Réponse</th></tr></thead><tbody id="feedback"></tbody></table></div></section>
 <script nonce="stats2026">
 const $=id=>document.getElementById(id);
 const add=(id,cells)=>{const tr=document.createElement("tr");cells.forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});$(id).append(tr)};
@@ -61,7 +61,33 @@ async function run(){
  fill("rejects",data.rejects,x=>[x.day,x.reason,x.n]);
  fill("languages",data.languages,x=>[x.name,x.visits]);
  fill("cities",data.cities,x=>[x.name,x.visits]);
- fill("feedback",data.feedback,x=>[x.created,x.rating,x.message,x.contact,x.lang,x.page]);
+ if(!data.feedback.length)add("feedback",["Aucune donnée"]);
+ data.feedback.forEach(x=>{
+   add("feedback",[x.created,x.rating,x.message,x.contact,x.lang,x.page]);
+   const tr=$("feedback").lastElementChild,td=document.createElement("td");
+   tr.append(td);
+   const email=String(x.contact||"").trim();
+   if(!/^[a-zA-Z0-9._+%-]+@[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)+$/.test(email)){
+     td.textContent="Aucun e-mail valide — envoi indisponible";
+     return;
+   }
+   const button=document.createElement("button");button.type="button";button.textContent="Répondre";
+   td.append(button);
+   button.addEventListener("click",()=>{
+     if(td.querySelector("textarea"))return;
+     const input=document.createElement("textarea");input.rows=4;input.maxLength=2000;
+     input.placeholder="Votre réponse";input.setAttribute("aria-label","Réponse au commentaire");input.dir="auto";
+     const link=document.createElement("a");link.textContent="Ouvrir le brouillon e-mail";link.hidden=true;
+     const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Annuler";
+     input.addEventListener("input",()=>{
+       const body=input.value.trim();link.hidden=!body;
+       if(body)link.href="mailto:"+encodeURIComponent(email).replace("%40","@")+"?subject="+encodeURIComponent("YomBeyomo — "+(x.lang==="he"?"תגובה למשוב":"Réponse à votre avis"))+"&body="+encodeURIComponent(body);
+       else link.removeAttribute("href");
+     });
+     cancel.addEventListener("click",()=>{input.remove();link.remove();cancel.remove();button.hidden=false});
+     button.hidden=true;td.append(input,link,cancel);input.focus();
+   });
+ });
  $("status").textContent="Données chargées.";
  }catch(e){$("status").textContent="Erreur de chargement : "+e.message;}
 }
