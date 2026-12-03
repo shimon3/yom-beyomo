@@ -79,6 +79,7 @@ const fakeJpeg = (w, h) => Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, h >> 8
 const { onRequest: admin } = await import("../functions/api/wa/admin/[[path]].js");
 const { onRequest: n8n } = await import("../functions/api/wa/n8n/[[path]].js");
 const { onRequestGet: media } = await import("../functions/api/wa/media/[id].js");
+const renderMod = await import("../functions/api/wa/media/render/[id].js");
 const { onRequestGet: page } = await import("../functions/admin/whatsapp.js");
 const W = await import("../functions/_wa.js");
 const ORIGIN = "https://yombeyomo.com";
@@ -322,6 +323,55 @@ test("admin page supports the Telegram deep link (focus) without auto-approving"
   assert.match(html, /"data-slot": post\.slot/);
   const tail = html.slice(html.indexOf('params.get("focus")'));
   assert.ok(!/\/approve`/.test(tail), "the deep link never calls the approve API by itself");
+});
+
+test("Telegram approval: server-rendered image, approve / stale / cancel from the button", async () => {
+  await enableAll();
+  NOW = Date.parse("2026-12-08T18:00:00Z"); // Tuesday 20:00
+  await N("prepare", {});
+  const r = await N("pending?for=tomorrow");
+  const st = r.body.items.find(i => i.slot === "status_morning");
+  assert.ok(st.render_url && st.preview_url && Number.isInteger(st.version));
+  // approve refused while no image exists for this version
+  let a = await N("approve", { id: st.id, version: st.version });
+  assert.equal(a.status, 422); assert.match(a.body.message, /Impossible/);
+  // the render page: signed, serves the shared drawing code, refuses a tampered signature
+  const ru = new URL(st.render_url), rid = ru.pathname.split("/").pop();
+  let res = await renderMod.onRequestGet({ request: new Request(ru), env, params: { id: rid } });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /async function render\(canvas, post, style\)/); assert.match(html, /RENDER_ENV/);
+  assert.match(res.headers.get("content-security-policy"), /script-src 'nonce-/);
+  const bad = new URL(ru); bad.searchParams.set("sig", "0".repeat(64));
+  assert.equal((await renderMod.onRequestGet({ request: new Request(bad), env, params: { id: rid } })).status, 404);
+  // wrong size refused, right size stored
+  const postImg = data => renderMod.onRequestPost({ request: new Request(ru, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ image: data }) }), env, params: { id: rid } });
+  assert.equal((await postImg(fakeJpeg(1080, 1080))).status, 422);
+  assert.equal((await postImg(fakeJpeg(1080, 1920))).status, 200);
+  // the draft preview is now downloadable by Telegram with the signed URL
+  const pu = new URL(st.preview_url);
+  assert.equal((await media({ request: new Request(pu), env, params: { id: pu.pathname.split("/").pop() } })).status, 200);
+  // stale version refused
+  a = await N("approve", { id: st.id, version: st.version + 1 });
+  assert.equal(a.status, 409); assert.equal(a.body.error, "stale-version");
+  a = await N("approve", { id: st.id, version: st.version });
+  assert.equal(a.status, 200); assert.equal(a.body.ok, true);
+  const row = post("2026-12-09", "status_morning");
+  assert.equal(row.status, "approved"); assert.equal(row.approved_by, "telegram");
+  a = await N("approve", { id: st.id, version: st.version });
+  assert.equal(a.status, 409); assert.equal(a.body.error, "not-draft");
+  // render page refuses once no longer a draft
+  assert.equal((await renderMod.onRequestGet({ request: new Request(ru), env, params: { id: rid } })).status, 404);
+  // it is then sent at 07:31 like any approved post
+  NOW = Date.parse("2026-12-09T05:31:00Z");
+  const d = await N("due");
+  assert.deepEqual(d.body.send.map(x => x.slot), ["status_morning"]);
+  // cancel from Telegram
+  NOW = Date.parse("2026-12-08T18:00:00Z");
+  const ch = r.body.items.find(i => i.slot === "channel_morning");
+  const c = await N("cancel", { id: ch.id, version: ch.version });
+  assert.equal(c.status, 200); assert.equal(post("2026-12-09", "channel_morning").status, "cancelled");
+  assert.equal((await N("cancel", { id: ch.id, version: ch.version })).status, 409);
 });
 
 test("history lists errors", async () => {

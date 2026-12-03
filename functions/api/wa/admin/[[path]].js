@@ -4,7 +4,7 @@
 import { requireWaAccess } from "../../../_access.js";
 import {
   json, readJson, getSettings, setSetting, event, sanitizeStyle, calendarGuard, prepareDay, israelDay, addDays, validDay,
-  SLOTS, FONTS, MAX_TEXT, GRACE_MIN, sha256Hex, b64ToBytes, imageInfo,
+  SLOTS, FONTS, MAX_TEXT, GRACE_MIN, sha256Hex, b64ToBytes, imageInfo, approvalProblems,
 } from "../../../_wa.js";
 import { hayomyomSource } from "../_hayomyom.js";
 
@@ -141,15 +141,7 @@ async function save(env, p, b) {
 async function approve(env, p, b, who) {
   if (!b || b.version !== p.version) return json({ error: "stale-version", message: "הפרסום השתנה — רעננו לפני אישור" }, 409);
   if (p.status !== "draft") return json({ error: "not-draft", status: p.status }, 409);
-  const problems = [];
-  if (!p.text.trim()) problems.push("טקסט ריק");
-  if (p.text.length > MAX_TEXT) problems.push("טקסט ארוך מדי");
-  if (p.slot === "channel_evening" && !(p.source_ref || "").trim()) problems.push("חסר מקור למחשבה החסידית (אין להמציא ציטוטים)");
-  if (Date.parse(p.scheduled_at) <= Date.now()) problems.push("מועד הפרסום כבר עבר");
-  const guard = await calendarGuard(p.day, p.scheduled_at);
-  if (guard.blocked) problems.push(guard.reason);
-  const used = await env.DB.prepare("SELECT 1 FROM wa_send_ledger WHERE day = ?1 AND slot = ?2").bind(p.day, p.slot).first();
-  if (used) problems.push("כבר פורסם פרסום למשבצת זו היום");
+  const problems = await approvalProblems(env, p);
   // Image rendered by the admin page from the exact version being approved.
   let bytes, info;
   try { bytes = b64ToBytes(b.image?.data || ""); info = imageInfo(bytes); } catch { info = null; }

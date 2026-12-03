@@ -1,0 +1,202 @@
+{
+  "name": "Yom Beyomo — Telegram approvals",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "915a90d0-ee14-5d70-b25d-10b7b5ba4c15",
+      "name": "Telegram: button clicked",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram account"
+        }
+      },
+      "webhookId": "7c9bbab5-5fca-5e4d-a89a-b985fc8ff21d"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ✏️ Same values as the Config node of the WhatsApp Manager.\nconst SITE = \"https://yombeyomo.com\", ADMIN_CHAT_ID = \"287755938\";\nconst q = $input.first().json.callback_query;\nif (!q) return [];\nconst m = /^wa:(a|c):(\\d+):(\\d+)$/.exec(String(q.data || ''));\nconst allowed = String(q.from && q.from.id) === ADMIN_CHAT_ID;   // only the admin's own Telegram account\nreturn [{ json: { query_id: q.id, chat_id: String(q.message && q.message.chat && q.message.chat.id || ADMIN_CHAT_ID), site: SITE,\n  ok: !!(m && allowed), reason: !allowed ? 'Non autorisé.' : !m ? 'Bouton inconnu.' : null,\n  // not allowed → 'noop' (404 on the Worker): nothing can be approved or cancelled\n  route: m && allowed ? (m[1] === 'a' ? 'approve' : 'cancel') : 'noop', id: m ? Number(m[2]) : null, version: m ? Number(m[3]) : null } }];"
+      },
+      "id": "3fc6006c-289c-516b-9bbe-d6a30485fefc",
+      "name": "Check and parse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.site }}/api/wa/n8n/{{ $json.route }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $json.id, version: $json.version }) }}"
+      },
+      "id": "af56eddd-b851-5cae-a0fe-2ba289fa0341",
+      "name": "Worker: approve / cancel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Yom Beyomo Worker"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const q = $('Check and parse').first().json, r = $input.first().json || {}, b = r.body || {};\nlet text;\nif (!q.ok) text = '⛔ ' + q.reason;\nelse if (b.ok && q.route === 'approve') text = '✅ Approuvé : ' + b.label + ' partira à ' + b.time + ' (' + b.day + ').';\nelse if (b.ok) text = '❌ Annulé : ' + b.label + ' (' + b.day + ') ne sera pas publié.';\nelse text = '⚠️ ' + (b.message || ('Erreur ' + (r.statusCode || '')));\nreturn [{ json: { query_id: q.query_id, chat_id: q.chat_id, text: text.slice(0, 190), full: text } }];"
+      },
+      "id": "32e18740-6dc4-5c77-bf20-70a6e1282e46",
+      "name": "Answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $json.query_id }}",
+        "additionalFields": {
+          "text": "={{ $json.text }}"
+        }
+      },
+      "id": "744bf478-e292-543c-96d4-36b5530df5e5",
+      "name": "Telegram: answer button",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        -80
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.full }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "d6baca17-aa22-517e-9c8c-6e36e15ec36c",
+      "name": "Telegram: confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        80
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Telegram: button clicked": {
+      "main": [
+        [
+          {
+            "node": "Check and parse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check and parse": {
+      "main": [
+        [
+          {
+            "node": "Worker: approve / cancel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Worker: approve / cancel": {
+      "main": [
+        [
+          {
+            "node": "Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer": {
+      "main": [
+        [
+          {
+            "node": "Telegram: answer button",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram: confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jerusalem",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

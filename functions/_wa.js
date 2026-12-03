@@ -250,6 +250,21 @@ export async function prepareDay(env, day, { regenerate = false, fetchImpl = fet
   return report;
 }
 
+/* ---------- approval checks (admin page and Telegram) ---------- */
+/** Everything that must hold before a draft may be approved, whoever approves it. Image checks are separate. */
+export async function approvalProblems(env, p, fetchImpl = fetch) {
+  const problems = [];
+  if (!String(p.text || "").trim()) problems.push("טקסט ריק");
+  if (String(p.text || "").length > MAX_TEXT) problems.push("טקסט ארוך מדי");
+  if (p.slot === "channel_evening" && !(p.source_ref || "").trim()) problems.push("חסר מקור למחשבה החסידית (אין להמציא ציטוטים)");
+  if (Date.parse(p.scheduled_at) <= Date.now()) problems.push("מועד הפרסום כבר עבר");
+  const guard = await calendarGuard(p.day, p.scheduled_at, fetchImpl);
+  if (guard.blocked) problems.push(guard.reason);
+  const used = await env.DB.prepare("SELECT 1 FROM wa_send_ledger WHERE day = ?1 AND slot = ?2").bind(p.day, p.slot).first();
+  if (used) problems.push("כבר פורסם פרסום למשבצת זו היום");
+  return problems;
+}
+
 /* ---------- secrets ---------- */
 const enc = new TextEncoder();
 export function safeEqual(a, b) {
@@ -279,6 +294,19 @@ export async function signedMediaUrl(env, origin, post, ttlSec = 3 * 3600) {
   const exp = Math.floor(Date.now() / 1000) + ttlSec;
   const sig = await hmacHex(secret, `${post.id}.${post.version}.${exp}`);
   return `${origin}/api/wa/media/${post.id}?v=${post.version}&exp=${exp}&sig=${sig}`;
+}
+/** Signed URL of the server-side render page (headless browser on the VPS → image of a draft for Telegram). */
+export async function signedRenderUrl(env, origin, post, ttlSec = 30 * 60) {
+  const secret = mediaSecret(env);
+  if (secret.length < 32) return null;
+  const exp = Math.floor(Date.now() / 1000) + ttlSec;
+  const sig = await hmacHex(secret, `render.${post.id}.${post.version}.${exp}`);
+  return `${origin}/api/wa/media/render/${post.id}?v=${post.version}&exp=${exp}&sig=${sig}`;
+}
+export async function verifyRenderSig(env, id, v, exp, sig) {
+  const secret = mediaSecret(env);
+  if (secret.length < 32 || !/^\d+$/.test(String(exp)) || Number(exp) < Date.now() / 1000) return false;
+  return safeEqual(await hmacHex(secret, `render.${id}.${v}.${exp}`), String(sig || ""));
 }
 export async function verifyMediaSig(env, id, v, exp, sig) {
   const secret = mediaSecret(env);
