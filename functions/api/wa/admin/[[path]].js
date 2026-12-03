@@ -4,7 +4,7 @@
 import { requireWaAccess } from "../../../_access.js";
 import {
   json, readJson, getSettings, setSetting, event, sanitizeStyle, calendarGuard, prepareDay, israelDay, addDays, validDay,
-  SLOTS, FONTS, MAX_TEXT, GRACE_MIN, sha256Hex, b64ToBytes, imageInfo, approvalProblems,
+  SLOTS, FONTS, MAX_TEXT, GRACE_MIN, sha256Hex, b64ToBytes, imageInfo, approvalProblems, telegramApi,
 } from "../../../_wa.js";
 import { hayomyomSource } from "../_hayomyom.js";
 
@@ -24,6 +24,7 @@ export async function onRequest({ request, env, params }) {
   try {
     if (method === "GET" && route === "state") return await state(env, url);
     if (method === "GET" && route === "history") return await history(env, url);
+    if (method === "GET" && route === "telegram/setup") return await telegramSetup(env, url);
     if (method === "POST" && route === "settings") return await saveSettings(env, await readJson(request));
     if (method === "POST" && route === "prepare") {
       const b = (await readJson(request)) || {};
@@ -223,4 +224,18 @@ async function legacyAction(env, id, b, who) {
   if (!r.meta?.changes) return json({ error: "not-found" }, 404);
   await event(env, { kind: "legacy", detail: `${id}: ${b.action} (${who.email || "admin"})` }).run();
   return json({ ok: true });
+}
+
+/* GET /api/wa/admin/telegram/setup — (re)points the bot's webhook to this site, for the ✅ / ❌ buttons. Idempotent. */
+async function telegramSetup(env, url) {
+  const missing = [];
+  if (!/^\d+:[\w-]{20,}$/.test(String(env.TG_BOT_TOKEN || ""))) missing.push("TG_BOT_TOKEN");
+  if (String(env.TG_WEBHOOK_SECRET || "").length < 32 || !/^[A-Za-z0-9_-]+$/.test(String(env.TG_WEBHOOK_SECRET || ""))) missing.push("TG_WEBHOOK_SECRET (32+ caractères A-Z a-z 0-9 _ -)");
+  if (!/^\d+$/.test(String(env.TG_ADMIN_CHAT_ID || ""))) missing.push("TG_ADMIN_CHAT_ID");
+  if (missing.length) return json({ ok: false, missing }, 503);
+  const set = await telegramApi(env, "setWebhook", { url: url.origin + "/api/wa/telegram", secret_token: env.TG_WEBHOOK_SECRET,
+    allowed_updates: ["callback_query"], drop_pending_updates: true });
+  const info = await telegramApi(env, "getWebhookInfo", {});
+  await event(env, { kind: "telegram", level: set.ok ? "info" : "error", detail: "setWebhook: " + (set.description || (set.ok ? "ok" : "error")) }).run();
+  return json({ ok: !!set.ok, setWebhook: set.description || null, webhook: info.result ? { url: info.result.url, pending: info.result.pending_update_count, last_error: info.result.last_error_message || null } : null });
 }

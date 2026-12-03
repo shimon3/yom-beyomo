@@ -31,7 +31,7 @@ def http(name, method, url, pos, cred=None, body=None, full=False, never_error=F
         p["options"]["response"] = {"response": {"fullResponse": full, "neverError": never_error}}
     return node(name, "n8n-nodes-base.httpRequest", 4.2, p, pos, **extra)
 def telegram_photo(name, pos):
-    # Photo of the server-rendered draft + ✅ Publier / ❌ Annuler (handled by the "Telegram approvals" workflow) + 🔗 page.
+    # Photo of the server-rendered draft + ✅ Publier / ❌ Annuler (clicks go to the site's Telegram webhook) + 🔗 page.
     btn = lambda text, **f: {"text": text, "additionalFields": f}
     p = {"operation": "sendPhoto", "chatId": "={{ $json.chat_id }}", "file": "={{ $json.photo }}",
          "replyMarkup": "inlineKeyboard",
@@ -293,43 +293,4 @@ wf = {"name": "Yom Beyomo — WhatsApp Manager", "nodes": nodes, "connections": 
 out = pathlib.Path(__file__).resolve().parent.parent / "n8n" / "yom-beyomo-whatsapp-manager.json"
 out.write_text(json.dumps(wf, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("ok", len(nodes), "nodes →", out)
-
-# ================= second workflow: Telegram buttons (✅ Publier / ❌ Annuler) =================
-nodes, conns = [], {}
-node("Telegram: button clicked", "n8n-nodes-base.telegramTrigger", 1.2, {"updates": ["callback_query"], "additionalFields": {}}, [0, 0],
-     credentials={"telegramApi": TG}, webhookId=str(uuid.uuid5(uuid.NAMESPACE_URL, "yb-wa/telegram-approvals")))
-code("Check and parse", r"""// ✏️ Same values as the Config node of the WhatsApp Manager.
-const SITE = "https://yombeyomo.com", ADMIN_CHAT_ID = "287755938";
-const q = $input.first().json.callback_query;
-if (!q) return [];
-const m = /^wa:(a|c):(\d+):(\d+)$/.exec(String(q.data || ''));
-const allowed = String(q.from && q.from.id) === ADMIN_CHAT_ID;   // only the admin's own Telegram account
-return [{ json: { query_id: q.id, chat_id: String(q.message && q.message.chat && q.message.chat.id || ADMIN_CHAT_ID), site: SITE,
-  ok: !!(m && allowed), reason: !allowed ? 'Non autorisé.' : !m ? 'Bouton inconnu.' : null,
-  // not allowed → 'noop' (404 on the Worker): nothing can be approved or cancelled
-  route: m && allowed ? (m[1] === 'a' ? 'approve' : 'cancel') : 'noop', id: m ? Number(m[2]) : null, version: m ? Number(m[3]) : null } }];""", [220, 0])
-link("Telegram: button clicked", "Check and parse")
-http("Worker: approve / cancel", "POST", "={{ $json.site }}/api/wa/n8n/{{ $json.route }}", [440, 0], cred=WORKER,
-     body="={{ JSON.stringify({ id: $json.id, version: $json.version }) }}", full=True, never_error=True, onError="continueRegularOutput")
-link("Check and parse", "Worker: approve / cancel")
-code("Answer", r"""const q = $('Check and parse').first().json, r = $input.first().json || {}, b = r.body || {};
-let text;
-if (!q.ok) text = '⛔ ' + q.reason;
-else if (b.ok && q.route === 'approve') text = '✅ Approuvé : ' + b.label + ' partira à ' + b.time + ' (' + b.day + ').';
-else if (b.ok) text = '❌ Annulé : ' + b.label + ' (' + b.day + ') ne sera pas publié.';
-else text = '⚠️ ' + (b.message || ('Erreur ' + (r.statusCode || '')));
-return [{ json: { query_id: q.query_id, chat_id: q.chat_id, text: text.slice(0, 190), full: text } }];""", [660, 0])
-link("Worker: approve / cancel", "Answer")
-node("Telegram: answer button", "n8n-nodes-base.telegram", 1.2,
-     {"resource": "callback", "queryId": "={{ $json.query_id }}", "additionalFields": {"text": "={{ $json.text }}"}}, [880, -80],
-     credentials={"telegramApi": TG}, onError="continueRegularOutput")
-node("Telegram: confirmation", "n8n-nodes-base.telegram", 1.2,
-     {"chatId": "={{ $json.chat_id }}", "text": "={{ $json.full }}", "additionalFields": {"appendAttribution": False}}, [880, 80],
-     credentials={"telegramApi": TG}, onError="continueRegularOutput")
-link("Answer", "Telegram: answer button"); link("Answer", "Telegram: confirmation")
-wf2 = {"name": "Yom Beyomo — Telegram approvals", "nodes": nodes, "connections": conns, "active": False,
-       "settings": {"executionOrder": "v1", "timezone": "Asia/Jerusalem", "saveDataErrorExecution": "all", "saveDataSuccessExecution": "all"},
-       "pinData": {}, "meta": {"templateCredsSetupCompleted": False}, "tags": []}
-out2 = out.parent / "yom-beyomo-telegram-approvals.json"
-out2.write_text(json.dumps(wf2, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-print("ok", len(nodes), "nodes →", out2)
+# The ✅ Publier / ❌ Annuler clicks are received by the site itself (Telegram webhook → /api/wa/telegram), not by n8n.

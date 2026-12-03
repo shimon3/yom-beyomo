@@ -265,6 +265,49 @@ export async function approvalProblems(env, p, fetchImpl = fetch) {
   return problems;
 }
 
+/* ---------- Telegram buttons: approve / cancel one exact draft version ---------- */
+const R = (status, body) => ({ status, body });
+export async function approveFromTelegram(env, id, version) {
+  const p = await env.DB.prepare("SELECT * FROM wa_posts WHERE id = ?1").bind(id).first();
+  if (!p) return R(404, { ok: false, error: "not-found", message: "Publication introuvable." });
+  if (p.status !== "draft") return R(409, { ok: false, error: "not-draft", status: p.status, message: "Déjà traité (" + p.status + ")." });
+  if (p.version !== version) return R(409, { ok: false, error: "stale-version", message: "Modifié depuis ce message : ouvre la page pour vérifier et approuver." });
+  const settings = await getSettings(env);
+  if (!settings.enabled[p.slot]) return R(409, { ok: false, error: "disabled", message: "Ce type de publication est désactivé dans les réglages." });
+  const problems = await approvalProblems(env, p);
+  const media = await env.DB.prepare("SELECT width, height FROM wa_media WHERE post_id = ?1 AND version = ?2").bind(p.id, p.version).first();
+  const size = SLOTS[p.slot];
+  if (!media) problems.push("אין תמונה לגרסה זו");
+  else if (media.width !== size.w || media.height !== size.h) problems.push("גודל תמונה שגוי");
+  if (problems.length) return R(422, { ok: false, error: "cannot-approve", problems, message: "Impossible d'approuver : " + problems.join(" · ") });
+  const r = await env.DB.batch([
+    env.DB.prepare("UPDATE wa_posts SET status = 'approved', approved_version = version, approved_at = datetime('now'), approved_by = 'telegram', last_error = NULL, updated = datetime('now') WHERE id = ?1 AND status = 'draft' AND version = ?2")
+      .bind(p.id, p.version),
+    event(env, { post: p, kind: "approve", detail: `אושר מטלגרם (גרסה ${p.version})` }),
+  ]);
+  if (!r[0].meta?.changes) return R(409, { ok: false, error: "race", message: "Modifié entre-temps, réessaie depuis la page." });
+  return R(200, { ok: true, label: size.label, time: size.time, day: p.day });
+}
+export async function cancelFromTelegram(env, id, version) {
+  const p = await env.DB.prepare("SELECT * FROM wa_posts WHERE id = ?1").bind(id).first();
+  if (!p) return R(404, { ok: false, error: "not-found", message: "Publication introuvable." });
+  if (!["draft", "approved"].includes(p.status)) return R(409, { ok: false, error: "bad-transition", status: p.status, message: "Trop tard : statut " + p.status + "." });
+  const r = await env.DB.prepare("UPDATE wa_posts SET status = 'cancelled', approved_version = NULL, updated = datetime('now') WHERE id = ?1 AND status IN ('draft','approved')").bind(p.id).run();
+  if (!r.meta?.changes) return R(409, { ok: false, error: "race", message: "Modifié entre-temps." });
+  await event(env, { post: p, kind: "cancel", detail: "בוטל מטלגרם" }).run();
+  return R(200, { ok: true, label: SLOTS[p.slot].label, day: p.day });
+}
+/** Telegram Bot API call with the bot token kept in Cloudflare (TG_BOT_TOKEN). */
+export async function telegramApi(env, method, body, fetchImpl = fetch) {
+  const token = String(env.TG_BOT_TOKEN || "");
+  if (!/^\d+:[\w-]{20,}$/.test(token)) return { ok: false, description: "TG_BOT_TOKEN not configured" };
+  try {
+    const res = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
+    return await res.json();
+  } catch (e) { return { ok: false, description: String(e && e.message) }; }
+}
+
 /* ---------- secrets ---------- */
 const enc = new TextEncoder();
 export function safeEqual(a, b) {
