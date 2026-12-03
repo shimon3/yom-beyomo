@@ -95,7 +95,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// ✏️ The only node to edit after import (no secrets here: they are in the 3 credentials).\nreturn [{ json: {\n  SITE: \"https://yombeyomo.com\",                 // Cloudflare Pages site (Worker API)\n  EVO_URL: \"http://evolution:8080\",              // Evolution API, internal Docker network (stack_default)\n  INSTANCE: \"samuel\",                             // Evolution instance name\n  CHANNEL_JID: \"\",                                // e.g. 120363000000000000@newsletter (only used in auto channel mode)\n  ADMIN_NUMBER: \"972587967455\",                   // your own number: manual-assisted reminders + status test audience\n  STATUS_TEST_ONLY: false,                         // true = status visible only to ADMIN_NUMBER. Set false after a successful test.\n  NEWSLETTER_VERIFIED: false,                     // set true ONLY after a manual test post to the channel through Evolution succeeded\n  N8N_URL: \"http://localhost:5678\",               // this n8n, for listing / deactivating old workflows\n  TELEGRAM_CHAT_ID: \"287755938\",                  // your Telegram chat id: reminders (20:00 + 07:00), results, expirations. Empty = no Telegram.\n} }];"
+        "jsCode": "// ✏️ The only node to edit after import (no secrets here: they are in the 3 credentials).\nreturn [{ json: {\n  SITE: \"https://yombeyomo.com\",                 // Cloudflare Pages site (Worker API)\n  EVO_URL: \"http://evolution:8080\",              // Evolution API, internal Docker network (stack_default)\n  INSTANCE: \"samuel\",                             // Evolution instance name\n  CHANNEL_JID: \"\",                                // e.g. 120363000000000000@newsletter (only used in auto channel mode)\n  ADMIN_NUMBER: \"972587967455\",                   // your own number: manual-assisted reminders + status test audience\n  STATUS_TEST_ONLY: false,                         // true = status visible only to ADMIN_NUMBER. Set false after a successful test.\n  NEWSLETTER_VERIFIED: false,                     // set true ONLY after a manual test post to the channel through Evolution succeeded\n  N8N_URL: \"http://localhost:5678\",               // this n8n, for listing / deactivating old workflows\n  BROWSERLESS_URL: \"http://browserless:3000\",     // headless Chrome next to n8n (draws the image for the Telegram ✅ Publier button). Empty = link only.\n  BROWSERLESS_TOKEN: \"\",                          // browserless TOKEN, if you set one\n  TELEGRAM_CHAT_ID: \"287755938\",                  // your Telegram chat id: reminders (20:00 + 07:00), results, expirations. Empty = no Telegram.\n} }];"
       },
       "id": "07a3766e-0bc3-5f62-9d62-f3acd94a1a0f",
       "name": "Config",
@@ -754,16 +754,179 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// quiet = Shabbat / Yom Tov now (or calendar unreadable): send nothing.\nconst cfg = $('Config').first().json;\nif (!cfg.TELEGRAM_CHAT_ID) return [];\nconst out = [];\nfor (const it of $input.all()) {\n  const d = it.json;\n  if (d.quiet) continue;\n  for (const p of d.items || []) {\n    const head = d.for === 'today' ? '⏰ Dernier rappel — pas encore approuvé' : '📿 Prêt pour demain';\n    const body = String(p.text || '');\n    out.push({ json: { chat_id: String(cfg.TELEGRAM_CHAT_ID), url: p.approve_url,\n      text: head + '\\n' + p.label + ' · ' + (p.hebrew_date || d.day) + ' · ' + p.time + '\\n\\n'\n        + (body.length > 700 ? body.slice(0, 700) + '…' : body)\n        + '\\n\\n👉 Vérifie et approuve avant ' + p.time + ', sinon rien ne sera publié.' } });\n  }\n}\nreturn out;"
+        "jsCode": "// quiet = Shabbat / Yom Tov now (or calendar unreadable): send nothing.\nconst cfg = $('Config').first().json;\nif (!cfg.TELEGRAM_CHAT_ID) return [];\nconst out = [];\nfor (const it of $input.all()) {\n  const d = it.json;\n  if (d.quiet) continue;\n  for (const p of d.items || []) out.push({ json: { ...p, for: d.for, day: d.day } });\n}\nreturn out;"
       },
-      "id": "0990b635-900b-5035-bc26-65edf55a907c",
-      "name": "Telegram: reminder text",
+      "id": "8ebfe047-5e58-554d-bd9c-c354ab5eaa67",
+      "name": "Telegram: pending items",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         1340,
         400
       ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.BROWSERLESS_URL }}/function{{ $('Config').first().json.BROWSERLESS_TOKEN ? '?token=' + $('Config').first().json.BROWSERLESS_TOKEN : '' }}",
+        "options": {
+          "timeout": 90000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ code: \"export default async function ({ page, context }) {\\n  await page.setBypassCSP(true);\\n  await page.setViewport({ width: 1200, height: 2000, deviceScaleFactor: 1 });\\n  await page.goto(context.url, { waitUntil: 'networkidle2', timeout: 45000 });\\n  await page.waitForSelector('body[data-done]', { timeout: 45000 });\\n  const done = await page.$eval('body', b => b.dataset.done);\\n  return { data: { done }, type: 'application/json' };\\n}\", context: { url: $json.render_url } }) }}"
+      },
+      "id": "fa6d8be4-bb87-5ade-b294-3481b76ca61b",
+      "name": "Browserless: render image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        400
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Image rendered → photo with ✅ Publier / ❌ Annuler. Otherwise → text with the link (approve in the page).\nconst cfg = $('Config').first().json, items = $('Telegram: pending items').all();\nreturn $input.all().map((it, i) => {\n  const p = items[i].json, r = it.json;\n  const done = r.body && (r.body.done || (r.body.data && r.body.data.done));\n  const head = p.for === 'today' ? '⏰ Dernier rappel — pas encore approuvé' : '📿 Prêt pour demain';\n  const body = String(p.text || '');\n  const short = (n) => body.length > n ? body.slice(0, n) + '…' : body;\n  const base = { chat_id: String(cfg.TELEGRAM_CHAT_ID), url: p.approve_url, id: p.id, version: p.version };\n  if (cfg.BROWSERLESS_URL && done === 'ok')\n    return { json: { ...base, mode: 'photo', photo: p.preview_url,\n      caption: head + '\\n' + p.label + ' · ' + (p.hebrew_date || p.day) + ' · ' + p.time + '\\n\\n' + short(650)\n        + '\\n\\n✅ Publier = approuvé, envoi automatique à ' + p.time + '.' } };\n  return { json: { ...base, mode: 'text',\n    text: head + '\\n' + p.label + ' · ' + (p.hebrew_date || p.day) + ' · ' + p.time + '\\n\\n' + short(700)\n      + '\\n\\n👉 Vérifie et approuve avant ' + p.time + ', sinon rien ne sera publié.'\n      + (cfg.BROWSERLESS_URL ? '\\n(image non générée : ' + String(done || r.statusCode || 'erreur') + ')' : '') } };\n});"
+      },
+      "id": "43cdc3d9-1ae6-5696-b666-9913907328bc",
+      "name": "Telegram: approval card",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "photo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "photo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "text"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "70787110-e83d-59f0-b76a-0f526452d99b",
+      "name": "Photo or text",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2000,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendPhoto",
+        "chatId": "={{ $json.chat_id }}",
+        "file": "={{ $json.photo }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Publier",
+                    "additionalFields": {
+                      "callback_data": "={{ 'wa:a:' + $json.id + ':' + $json.version }}"
+                    }
+                  },
+                  {
+                    "text": "❌ Annuler",
+                    "additionalFields": {
+                      "callback_data": "={{ 'wa:c:' + $json.id + ':' + $json.version }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🔗 Voir / modifier",
+                    "additionalFields": {
+                      "url": "={{ $json.url }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "caption": "={{ $json.caption }}",
+          "appendAttribution": false
+        }
+      },
+      "id": "7e794685-e842-55ee-b5b8-3b88460f7352",
+      "name": "Telegram: photo + buttons",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2220,
+        340
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "u3NCIkWdlBJcDvyX",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -796,8 +959,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        1560,
-        400
+        2220,
+        480
       ],
       "credentials": {
         "telegramApi": {
@@ -1423,7 +1586,7 @@
       "main": [
         [
           {
-            "node": "Telegram: reminder text",
+            "node": "Telegram: pending items",
             "type": "main",
             "index": 0
           }
@@ -1434,15 +1597,55 @@
       "main": [
         [
           {
-            "node": "Telegram: reminder text",
+            "node": "Telegram: pending items",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Telegram: reminder text": {
+    "Telegram: pending items": {
       "main": [
+        [
+          {
+            "node": "Browserless: render image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Browserless: render image": {
+      "main": [
+        [
+          {
+            "node": "Telegram: approval card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: approval card": {
+      "main": [
+        [
+          {
+            "node": "Photo or text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Photo or text": {
+      "main": [
+        [
+          {
+            "node": "Telegram: photo + buttons",
+            "type": "main",
+            "index": 0
+          }
+        ],
         [
           {
             "node": "Telegram: reminder",
