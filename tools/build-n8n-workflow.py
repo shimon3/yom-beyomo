@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Generates n8n/yom-beyomo-whatsapp-manager.json (importable n8n workflow).
 Run: python3 tools/build-n8n-workflow.py
-Secrets are NOT in the file: three n8n credentials (Header Auth) are selected after import."""
+Secrets are NOT in the file: three n8n credentials (Header Auth) + one Telegram credential are selected after import."""
 import json, uuid, pathlib
 
 WORKER = {"id": "", "name": "Yom Beyomo Worker"}          # Authorization: Bearer <WA_N8N_SECRET>
 EVO = {"id": "", "name": "Evolution API key"}              # apikey: <Evolution key>
 N8NAPI = {"id": "", "name": "n8n API key"}                 # X-N8N-API-KEY: <n8n API key>
+TG = {"id": "", "name": "Telegram account"}                # Telegram bot (reminders + results to the admin)
 
 nodes, conns = [], {}
 def node(name, type_, ver, params, pos, **extra):
@@ -29,6 +30,14 @@ def http(name, method, url, pos, cred=None, body=None, full=False, never_error=F
     if full or never_error:
         p["options"]["response"] = {"response": {"fullResponse": full, "neverError": never_error}}
     return node(name, "n8n-nodes-base.httpRequest", 4.2, p, pos, **extra)
+def telegram(name, pos, button=None):
+    p = {"chatId": "={{ $json.chat_id }}", "text": "={{ $json.text }}",
+         "additionalFields": {"appendAttribution": False, "disable_web_page_preview": True}}
+    if button:
+        p.update({"replyMarkup": "inlineKeyboard",
+                  "inlineKeyboard": {"rows": [{"row": {"buttons": [{"text": button, "additionalFields": {"url": "={{ $json.url }}"}}]}}]}})
+    # A Telegram failure must never block or change a WhatsApp publication.
+    return node(name, "n8n-nodes-base.telegram", 1.2, p, pos, credentials={"telegramApi": TG}, onError="continueRegularOutput")
 def schedule(name, rule, pos):
     return node(name, "n8n-nodes-base.scheduleTrigger", 1.2, {"rule": {"interval": [rule]}}, pos)
 
@@ -40,6 +49,7 @@ schedule("Every 5 minutes", {"field": "minutes", "minutesInterval": 5}, [0, 0])
 schedule("Daily 20:00 — prepare tomorrow", {"field": "cronExpression", "expression": "0 20 * * *"}, [0, 200])
 schedule("Daily 06:00 — probe Evolution + old triggers", {"field": "cronExpression", "expression": "0 6 * * *"}, [0, 400])
 node("Manual run — probe", "n8n-nodes-base.manualTrigger", 1, {}, [0, 600])
+schedule("Daily 07:00 — last reminder", {"field": "cronExpression", "expression": "0 7 * * *"}, [0, 800])
 
 code("Config", r"""// ✏️ The only node to edit after import (no secrets here: they are in the 3 credentials).
 return [{ json: {
@@ -51,12 +61,14 @@ return [{ json: {
   STATUS_TEST_ONLY: true,                         // true = status visible only to ADMIN_NUMBER. Set false after a successful test.
   NEWSLETTER_VERIFIED: false,                     // set true ONLY after a manual test post to the channel through Evolution succeeded
   N8N_URL: "http://localhost:5678",               // this n8n, for listing / deactivating old workflows
+  TELEGRAM_CHAT_ID: "",                           // your Telegram chat id: reminders (20:00 + 07:00), results, expirations. Empty = no Telegram.
 } }];""", [220, 300])
-for t in ["Every 5 minutes", "Daily 20:00 — prepare tomorrow", "Daily 06:00 — probe Evolution + old triggers", "Manual run — probe"]:
+for t in ["Every 5 minutes", "Daily 20:00 — prepare tomorrow", "Daily 06:00 — probe Evolution + old triggers", "Manual run — probe", "Daily 07:00 — last reminder"]:
     link(t, "Config")
 
 code("Which trigger", r"""const route = $('Every 5 minutes').isExecuted ? 'send'
-  : $('Daily 20:00 — prepare tomorrow').isExecuted ? 'prepare' : 'probe';
+  : $('Daily 20:00 — prepare tomorrow').isExecuted ? 'prepare'
+  : $('Daily 07:00 — last reminder').isExecuted ? 'remind' : 'probe';
 return [{ json: { route } }];""", [440, 300])
 link("Config", "Which trigger")
 
@@ -64,7 +76,7 @@ def rule(key):
     return {"conditions": {"options": {"caseSensitive": True, "leftValue": "", "typeValidation": "strict"},
             "conditions": [{"leftValue": "={{ $json.route }}", "rightValue": key, "operator": {"type": "string", "operation": "equals"}}],
             "combinator": "and"}, "renameOutput": True, "outputKey": key}
-node("Route", "n8n-nodes-base.switch", 3.2, {"rules": {"values": [rule("send"), rule("prepare"), rule("probe")]}, "options": {}}, [660, 300])
+node("Route", "n8n-nodes-base.switch", 3.2, {"rules": {"values": [rule("send"), rule("prepare"), rule("probe"), rule("remind")]}, "options": {}}, [660, 300])
 link("Which trigger", "Route")
 
 # ---------- send branch ----------
@@ -75,6 +87,14 @@ return (d.send || []).map(p => ({ json: p }));""", [1120, -100])
 code("Split manual reminders", r"""const d = $input.first().json;
 return (d.manual || []).map(p => ({ json: p }));""", [1120, 160])
 link("Worker: due", "Split send"); link("Worker: due", "Split manual reminders")
+code("Telegram: expired text", r"""// Posts that just missed their window (reported once by the Worker).
+const cfg = $('Config').first().json;
+if (!cfg.TELEGRAM_CHAT_ID) return [];
+return ($input.first().json.expired || []).map(e => ({ json: { chat_id: String(cfg.TELEGRAM_CHAT_ID),
+  text: '⚠️ Non publié — ' + e.label + ' (' + e.day + ')\nPas approuvé ou pas envoyé à temps : rien ne part en retard.' } }));""", [1120, 380])
+link("Worker: due", "Telegram: expired text")
+telegram("Telegram: notify", [1560, 380])
+link("Telegram: expired text", "Telegram: notify")
 
 http("Worker: claim", "POST", SITE + "/api/wa/n8n/claim", [1340, -100], cred=WORKER,
      body="={{ JSON.stringify({ id: $json.id }) }}", full=True, never_error=True)
@@ -118,6 +138,15 @@ link("Evolution: sendStatus", "Outcome (status)"); link("Evolution: sendMedia to
 http("Worker: result (status)", "POST", SITE + "/api/wa/n8n/result", [2440, -200], cred=WORKER, body="={{ JSON.stringify($json) }}")
 http("Worker: result (channel)", "POST", SITE + "/api/wa/n8n/result", [2440, 0], cred=WORKER, body="={{ JSON.stringify($json) }}")
 link("Outcome (status)", "Worker: result (status)"); link("Outcome (channel)", "Worker: result (channel)")
+code("Telegram: result text", r"""const cfg = $('Config').first().json;
+if (!cfg.TELEGRAM_CHAT_ID) return [];
+return $input.all().map(it => { const o = it.json;
+  const t = o.outcome === 'sent' ? '✅ Statut WhatsApp publié'
+    : o.outcome === 'not_sent' ? '❌ Statut non publié (refusé par Evolution)\n' + (o.error || '')
+    : '⚠️ Statut : résultat incertain — vérifie sur WhatsApp, puis confirme dans la page admin\n' + (o.error || '');
+  return { json: { chat_id: String(cfg.TELEGRAM_CHAT_ID), text: t.slice(0, 1000) } }; });""", [2440, -400])
+link("Outcome (status)", "Telegram: result text")
+link("Telegram: result text", "Telegram: notify")
 
 # manual-assisted reminder: the image + text to the admin's own WhatsApp, ready to forward to the channel
 http("Evolution: reminder to admin", "POST", "={{ " + C + ".EVO_URL }}/message/sendMedia/{{ " + C + ".INSTANCE }}", [1340, 160], cred=EVO,
@@ -133,6 +162,33 @@ link("Reminder delivered?", "Worker: reminded")
 # ---------- prepare branch ----------
 http("Worker: prepare tomorrow", "POST", SITE + "/api/wa/n8n/prepare", [900, 340], cred=WORKER, body="{}")
 link("Route", "Worker: prepare tomorrow", 1)
+
+# ---------- Telegram reminders: 20:00 (drafts of tomorrow) and 07:00 (still not approved today) ----------
+# Approval stays in the admin page (the image is rendered there): the button opens the post to review, one tap approves.
+http("Worker: pending (tomorrow)", "GET", SITE + "/api/wa/n8n/pending?for=tomorrow", [1120, 340], cred=WORKER)
+link("Worker: prepare tomorrow", "Worker: pending (tomorrow)")
+http("Worker: pending (today)", "GET", SITE + "/api/wa/n8n/pending?for=today", [900, 460], cred=WORKER)
+link("Route", "Worker: pending (today)", 3)
+code("Telegram: reminder text", r"""// quiet = Shabbat / Yom Tov now (or calendar unreadable): send nothing.
+const cfg = $('Config').first().json;
+if (!cfg.TELEGRAM_CHAT_ID) return [];
+const out = [];
+for (const it of $input.all()) {
+  const d = it.json;
+  if (d.quiet) continue;
+  for (const p of d.items || []) {
+    const head = d.for === 'today' ? '⏰ Dernier rappel — pas encore approuvé' : '📿 Prêt pour demain';
+    const body = String(p.text || '');
+    out.push({ json: { chat_id: String(cfg.TELEGRAM_CHAT_ID), url: p.approve_url,
+      text: head + '\n' + p.label + ' · ' + (p.hebrew_date || d.day) + ' · ' + p.time + '\n\n'
+        + (body.length > 700 ? body.slice(0, 700) + '…' : body)
+        + '\n\n👉 Vérifie et approuve avant ' + p.time + ', sinon rien ne sera publié.' } });
+  }
+}
+return out;""", [1340, 400])
+link("Worker: pending (tomorrow)", "Telegram: reminder text"); link("Worker: pending (today)", "Telegram: reminder text")
+telegram("Telegram: reminder", [1560, 400], button="✅ Vérifier et approuver")
+link("Telegram: reminder text", "Telegram: reminder")
 
 # ---------- probe branch: real capabilities of the installed Evolution API ----------
 http("Evolution: GET / (version)", "GET", "={{ " + C + ".EVO_URL }}/", [900, 600], full=True, never_error=True, onError="continueRegularOutput")

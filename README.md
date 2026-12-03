@@ -178,6 +178,14 @@ ne peut pas être validée sans texte **et** source saisis à la main. Aucune ci
    Côté Cloudflare, aucun Worker du compte n'est lié à WhatsApp (vérifié : `hayom-yom-api` sert les traductions).
 6. Activer chaque type de publication dans « הגדרות », valider les brouillons de la veille (créés à 20:00),
    tester un statut en mode test, puis passer `STATUS_TEST_ONLY` à `false`.
+7. **Rappels Telegram** (optionnel) : sélectionner la credential Telegram (bot) sur les nœuds « Telegram: … »
+   et mettre votre chat id dans `TELEGRAM_CHAT_ID` (vide = pas de Telegram).
+   - 20:00 : « prêt pour demain » pour chaque brouillon activé, avec un bouton qui ouvre la page admin
+     directement sur la publication (`?day=…&focus=status_morning`). L'approbation reste un tap dans la page :
+     c'est elle qui dessine l'image, et rien n'est jamais approuvé automatiquement.
+   - 07:00 : dernier rappel si ce n'est toujours pas approuvé.
+   - Après l'envoi : publié / refusé / incertain. Publication expirée : prévenu une fois.
+   - Aucun message pendant Chabbat et Yom Tov (jusqu'à la Havdala), ni si le calendrier est illisible.
 
 ### Développement et tests
 
