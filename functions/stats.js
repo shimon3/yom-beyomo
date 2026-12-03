@@ -67,7 +67,7 @@ async function run(){
    const tr=$("feedback").lastElementChild,td=document.createElement("td");
    tr.append(td);
    const email=String(x.contact||"").trim();
-   if(!/^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)+$/.test(email)){
+   if(!/^[a-zA-Z0-9._+%-]+@[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)+$/.test(email)){
      td.textContent="Aucun e-mail valide — envoi indisponible";
      return;
    }
@@ -81,7 +81,7 @@ async function run(){
      const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Annuler";
      input.addEventListener("input",()=>{
        const body=input.value.trim();link.hidden=!body;
-       if(body)link.href="mailto:"+encodeURIComponent(email)+"?subject="+encodeURIComponent("YomBeyomo — "+(x.lang==="he"?"תגובה למשוב":"Réponse à votre avis"))+"&body="+encodeURIComponent(body);
+       if(body)link.href="mailto:"+encodeURIComponent(email).replace("%40","@")+"?subject="+encodeURIComponent("YomBeyomo — "+(x.lang==="he"?"תגובה למשוב":"Réponse à votre avis"))+"&body="+encodeURIComponent(body);
        else link.removeAttribute("href");
      });
      cancel.addEventListener("click",()=>{input.remove();link.remove();cancel.remove();button.hidden=false});
